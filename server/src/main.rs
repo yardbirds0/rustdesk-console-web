@@ -35,6 +35,7 @@ struct AppState {
     ws_client: Client,
     backend_base: Url,
     trusted_proxy: bool,
+    max_api_body_bytes: u64,
     ws_handshake_timeout: Duration,
     ws_send_timeout: Duration,
     ws_idle_timeout: Duration,
@@ -69,6 +70,7 @@ impl AppState {
             ws_client,
             backend_base,
             trusted_proxy,
+            max_api_body_bytes: MAX_API_BODY_BYTES,
             ws_handshake_timeout: WS_HANDSHAKE_TIMEOUT,
             ws_send_timeout: WS_SEND_TIMEOUT,
             ws_idle_timeout,
@@ -258,8 +260,15 @@ fn is_websocket_upgrade(req: &HttpRequest) -> bool {
     {
         return false;
     }
-    if req.headers().contains_key("content-length")
-        || req.headers().contains_key("transfer-encoding")
+    if req.headers().contains_key("transfer-encoding") {
+        return false;
+    }
+    if let Some(raw_len) = req.headers().get("content-length")
+        && raw_len
+            .to_str()
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            != Some(0)
     {
         return false;
     }
@@ -448,7 +457,33 @@ async fn ws_proxy(
     };
 
     if upstream.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
-        return build_upstream_http_response(req.method(), upstream);
+        let status = upstream.status().as_u16();
+        let mut resp = HttpResponse::build(
+            actix_web::http::StatusCode::from_u16(status)
+                .unwrap_or(actix_web::http::StatusCode::BAD_GATEWAY),
+        );
+        let nominated = reqwest_nominated_headers(upstream.headers());
+        for (key, value) in upstream.headers() {
+            let lower = key.as_str().to_ascii_lowercase();
+            if is_hop_by_hop(&lower, &nominated) || lower == "content-length" {
+                continue;
+            }
+            resp.append_header((key.as_str(), value.as_bytes()));
+        }
+        if matches!(status, 100..=199 | 204 | 304) {
+            return resp.body(EmptyBody::new());
+        }
+        return match tokio::time::timeout(state.ws_handshake_timeout, upstream.bytes()).await {
+            Ok(Ok(bytes)) => resp.body(bytes),
+            Ok(Err(e)) => {
+                log::error!("WebSocket rejection body interrupted: {}", e);
+                HttpResponse::BadGateway().body("Backend response interrupted")
+            }
+            Err(_) => {
+                log::error!("WebSocket rejection body timed out");
+                HttpResponse::GatewayTimeout().body("Backend WebSocket rejection timed out")
+            }
+        };
     }
 
     let mut resp = HttpResponse::SwitchingProtocols();
@@ -585,8 +620,9 @@ async fn api_proxy(
         },
         None => None,
     };
+    let max_body_bytes = state.max_api_body_bytes;
     if let Some(len) = content_length
-        && len > MAX_API_BODY_BYTES
+        && len > max_body_bytes
     {
         return HttpResponse::PayloadTooLarge()
             .force_close()
@@ -599,6 +635,10 @@ async fn api_proxy(
         apply_forwarding_headers(state.client.request(method, url), &req, state.trusted_proxy);
     let has_chunked = req.headers().contains_key("transfer-encoding");
     let overflowed = Arc::new(AtomicBool::new(false));
+    let read_failed = Arc::new(AtomicBool::new(false));
+    let abort_body = Arc::new(AtomicBool::new(false));
+    let body_completed = Arc::new(AtomicBool::new(false));
+    let mut body_done_rx = None;
     let is_body_method = matches!(
         *req.method(),
         actix_web::http::Method::POST
@@ -614,18 +654,22 @@ async fn api_proxy(
             builder = builder.header("Content-Length", len);
         }
         let (tx, rx) = mpsc::channel::<Result<Bytes, io::Error>>(8);
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        body_done_rx = Some(done_rx);
         let overflow_flag = overflowed.clone();
+        let failed_flag = read_failed.clone();
+        let abort_flag = abort_body.clone();
+        let completed_flag = body_completed.clone();
         actix_web::rt::spawn(async move {
             let mut total: u64 = 0;
             loop {
-                let next = tokio::select! {
-                    _ = tx.closed() => break,
-                    chunk = payload.next() => chunk,
-                };
-                match next {
+                if abort_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                match payload.next().await {
                     Some(Ok(bytes)) => {
                         total = total.saturating_add(bytes.len() as u64);
-                        if total > MAX_API_BODY_BYTES {
+                        if total > max_body_bytes {
                             overflow_flag.store(true, Ordering::SeqCst);
                             let _ = tx
                                 .send(Err(io::Error::new(
@@ -635,17 +679,31 @@ async fn api_proxy(
                                 .await;
                             break;
                         }
-                        if !bytes.is_empty() && tx.send(Ok(bytes)).await.is_err() {
-                            break;
+                        if !bytes.is_empty() && !tx.is_closed() {
+                            tokio::select! {
+                                res = tx.send(Ok(bytes)) => {
+                                    if res.is_err() && abort_flag.load(Ordering::SeqCst) {
+                                        break;
+                                    }
+                                }
+                                _ = tokio::time::sleep(Duration::from_millis(50)), if abort_flag.load(Ordering::SeqCst) => {
+                                    break;
+                                }
+                            }
                         }
                     }
                     Some(Err(e)) => {
+                        failed_flag.store(true, Ordering::SeqCst);
                         let _ = tx.send(Err(io::Error::other(e.to_string()))).await;
                         break;
                     }
-                    None => break,
+                    None => {
+                        completed_flag.store(true, Ordering::SeqCst);
+                        break;
+                    }
                 }
             }
+            let _ = done_tx.send(());
         });
         let req_stream = futures_util::stream::unfold(rx, |mut rx| async move {
             rx.recv().await.map(|item| (item, rx))
@@ -656,11 +714,42 @@ async fn api_proxy(
     }
 
     match builder.send().await {
-        Ok(upstream) => build_upstream_http_response(req.method(), upstream),
+        Ok(upstream) => {
+            if let Some(done_rx) = body_done_rx {
+                if upstream.status().is_success() {
+                    if tokio::time::timeout(API_TIMEOUT, done_rx).await.is_err() {
+                        abort_body.store(true, Ordering::SeqCst);
+                        return HttpResponse::GatewayTimeout()
+                            .force_close()
+                            .body("Request payload timed out");
+                    }
+                } else {
+                    abort_body.store(true, Ordering::SeqCst);
+                }
+            }
+            if overflowed.load(Ordering::SeqCst) {
+                return HttpResponse::PayloadTooLarge()
+                    .force_close()
+                    .body("Request payload exceeds 200 MB limit");
+            }
+            if read_failed.load(Ordering::SeqCst) && upstream.status().is_success() {
+                return HttpResponse::BadRequest()
+                    .force_close()
+                    .body("Request payload interrupted");
+            }
+            let mut response = build_upstream_http_response(req.method(), upstream);
+            if has_body && !body_completed.load(Ordering::SeqCst) {
+                response
+                    .head_mut()
+                    .set_connection_type(actix_web::http::ConnectionType::Close);
+            }
+            response
+        }
         Err(_) if overflowed.load(Ordering::SeqCst) => HttpResponse::PayloadTooLarge()
             .force_close()
             .body("Request payload exceeds 200 MB limit"),
         Err(e) => {
+            abort_body.store(true, Ordering::SeqCst);
             log::error!("Proxy error: {}", e);
             HttpResponse::BadGateway().body("Backend temporarily unavailable")
         }
@@ -820,6 +909,40 @@ mod tests {
             assert!(head.bytes().await.unwrap().is_empty(), "{path}");
             assert_head_wire_is_empty(addr, &path, 200).await;
         }
+        // Independent literal cache-policy checks (not coupled to cache_control_for_asset).
+        for required_no_store in [
+            "/index.html",
+            "/system-update-health.json",
+            "/web-client-worker.json",
+        ] {
+            let res = client
+                .get(format!("http://{addr}{required_no_store}"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.headers().get("cache-control").unwrap(), "no-store");
+        }
+        let hashed_js = Assets::iter()
+            .find(|name| name.starts_with("umi.") && name.ends_with(".js"))
+            .expect("expected hashed umi.<hash>.js bundle");
+        let hashed_res = client
+            .get(format!("http://{addr}/{hashed_js}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            hashed_res.headers().get("cache-control").unwrap(),
+            "public, max-age=31536000, immutable"
+        );
+        let unhashed_res = client
+            .get(format!("http://{addr}/release-metadata.json"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            unhashed_res.headers().get("cache-control").unwrap(),
+            "no-cache"
+        );
         for path in ["/missing-old-chunk.js", "/assets/missing-old-chunk.css"] {
             for method in [reqwest::Method::GET, reqwest::Method::HEAD] {
                 let response = client
@@ -1206,12 +1329,13 @@ mod tests {
         assert_eq!(rejected.status(), reqwest::StatusCode::FORBIDDEN);
         assert_eq!(rejected.text().await.unwrap(), "denied");
 
-        // 3. Accepted upgrade emits RFC 6455 `Connection: upgrade` + `Upgrade: websocket` on wire.
+        // 3. Accepted upgrade (even with explicit Content-Length: 0) emits RFC 6455 headers on wire.
         let mut client_sock = tokio::net::TcpStream::connect(addr).await.unwrap();
         let handshake = format!(
             "GET /api/web-client/socket HTTP/1.1\r\n\
              Host: {addr}\r\n\
              Origin: https://console.example\r\n\
+             Content-Length: 0\r\n\
              Connection: keep-alive, Upgrade\r\n\
              Upgrade: websocket\r\n\
              Sec-WebSocket-Version: 13\r\n\
@@ -1256,6 +1380,79 @@ mod tests {
             .await
             .expect("timed out waiting for upstream_task")
             .unwrap();
+        handle.stop(true).await;
+    }
+
+    #[actix_web::test]
+    async fn early_upstream_200_never_succeeds_when_chunked_upload_exceeds_limit() {
+        let raw_upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let raw_upstream_addr = raw_upstream.local_addr().unwrap();
+        let upstream_task = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut sock, _) = raw_upstream.accept().await.unwrap();
+                let mut hdr = Vec::new();
+                let mut b = [0u8; 1];
+                while !hdr.ends_with(b"\r\n\r\n") {
+                    if sock.read_exact(&mut b).await.is_err() {
+                        break;
+                    }
+                    hdr.push(b[0]);
+                }
+                // Upstream responds 200 OK immediately BEFORE reading the chunked body!
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                    )
+                    .await;
+                let _ = sock.shutdown().await;
+            }
+        });
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut custom = AppState::new(
+            &format!("http://{raw_upstream_addr}"),
+            false,
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+        );
+        custom.max_api_body_bytes = 64;
+        let state = web::Data::new(custom);
+        let server = HttpServer::new(move || {
+            App::new()
+                .app_data(state.clone())
+                .configure(configure_routes)
+        })
+        .workers(1)
+        .listen(listener)
+        .unwrap()
+        .run();
+        let handle = server.handle();
+        actix_web::rt::spawn(server);
+
+        let send_chunked = |size: usize| async move {
+            let mut sock = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let head = format!(
+                "POST /api/upload HTTP/1.1\r\nHost: {addr}\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n",
+                size
+            );
+            sock.write_all(head.as_bytes()).await.unwrap();
+            sock.write_all(&vec![b'x'; size]).await.unwrap();
+            sock.write_all(b"\r\n0\r\n\r\n").await.unwrap();
+            let mut resp = Vec::new();
+            sock.read_to_end(&mut resp).await.unwrap();
+            String::from_utf8_lossy(&resp).into_owned()
+        };
+
+        // Exact limit (64 bytes) succeeds with 200 OK.
+        let exact = send_chunked(64).await;
+        assert!(exact.starts_with("HTTP/1.1 200 "), "{exact}");
+
+        // Over limit (65 bytes) MUST return 413 even though upstream sent early 200 headers.
+        let over = send_chunked(65).await;
+        assert!(over.starts_with("HTTP/1.1 413 "), "{over}");
+
+        upstream_task.await.unwrap();
         handle.stop(true).await;
     }
 
