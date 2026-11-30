@@ -561,9 +561,7 @@ test('completed frontend update replaces Close with a Refresh page action while 
     React.createElement(TestModal, { open: true, onClose: jest.fn() }),
   );
   await settle();
-  expect(
-    view.getByText(en['app.systemUpdate.status.succeeded']),
-  ).toBeTruthy();
+  expect(view.getByText(en['app.systemUpdate.status.succeeded'])).toBeTruthy();
   expect(
     view.getByRole('button', { name: en['app.systemUpdate.refreshPage'] }),
   ).toBeTruthy();
@@ -633,7 +631,8 @@ test('backend-only update shows Update completed in the active session and hides
     current = backendSucceeded;
     requestMock.mockImplementation(async (url) => {
       if (url.endsWith('/capabilities')) return nextCapability;
-      if (url.endsWith('/jobs/current')) return { installationId, job: current };
+      if (url.endsWith('/jobs/current'))
+        return { installationId, job: current };
       if (url.endsWith('/plans')) return nextPlan;
       if (url.includes('/jobs/')) return backendSucceeded;
       if (url === '/system-update-health.json')
