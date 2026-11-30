@@ -773,16 +773,22 @@ async fn api_proxy(
         builder = builder.header("Content-Length", 0);
     }
 
+    let api_deadline = tokio::time::Instant::now() + state.api_timeout;
     match builder.send().await {
         Ok(upstream) => {
             if let Some(done_rx) = body_done_rx {
                 if upstream.status().is_success() {
-                    if tokio::time::timeout(state.api_timeout, done_rx)
+                    if tokio::time::timeout_at(api_deadline, done_rx)
                         .await
                         .is_err()
                     {
                         if let Some(ref abort) = abort_tx {
                             let _ = abort.send(true);
+                        }
+                        if overflowed.load(Ordering::SeqCst) {
+                            return HttpResponse::PayloadTooLarge()
+                                .force_close()
+                                .body("Request payload exceeds 200 MB limit");
                         }
                         return HttpResponse::GatewayTimeout()
                             .force_close()
@@ -1545,44 +1551,58 @@ mod tests {
     async fn aborted_or_timed_out_streaming_upload_wakes_pump_and_truncates_chunked_body() {
         let raw_upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let raw_upstream_addr = raw_upstream.local_addr().unwrap();
-        let upstream_saw_clean_end = Arc::new(AtomicBool::new(false));
-        let saw_clean_clone = upstream_saw_clean_end.clone();
 
         let upstream_task = tokio::spawn(async move {
             // 1st connection: reject immediately with 401 without draining incoming body,
-            // then inspect whatever arrives before EOF to ensure hyper aborted the chunked stream
-            // instead of writing a clean `0\r\n\r\n` terminator.
+            // then require EOF or connection abort within a bounded wait and verify no clean `0\r\n\r\n` terminator arrived.
             let (mut sock1, _) = raw_upstream.accept().await.unwrap();
-            let mut hdr1 = Vec::new();
-            let mut b = [0u8; 1];
-            while !hdr1.ends_with(b"\r\n\r\n") {
-                sock1.read_exact(&mut b).await.unwrap();
-                hdr1.push(b[0]);
-            }
-            sock1
-                .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 6\r\n\r\ndenied")
-                .await
-                .unwrap();
-            let mut body_tail = Vec::new();
-            let _ = tokio::time::timeout(
-                Duration::from_millis(500),
-                sock1.read_to_end(&mut body_tail),
-            )
-            .await;
-            if body_tail.ends_with(b"0\r\n\r\n") {
-                saw_clean_clone.store(true, Ordering::SeqCst);
-            }
+            let check1 = tokio::spawn(async move {
+                let mut hdr1 = Vec::new();
+                let mut b = [0u8; 1];
+                while !hdr1.ends_with(b"\r\n\r\n") {
+                    sock1.read_exact(&mut b).await.unwrap();
+                    hdr1.push(b[0]);
+                }
+                sock1
+                    .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 6\r\n\r\ndenied")
+                    .await
+                    .unwrap();
+                let mut body_tail = Vec::new();
+                let term_res =
+                    tokio::time::timeout(Duration::from_secs(2), sock1.read_to_end(&mut body_tail))
+                        .await
+                        .expect("upstream socket stayed open instead of closing or aborting");
+                if let Err(err) = term_res {
+                    assert!(
+                        matches!(
+                            err.kind(),
+                            io::ErrorKind::ConnectionReset
+                                | io::ErrorKind::ConnectionAborted
+                                | io::ErrorKind::BrokenPipe
+                                | io::ErrorKind::UnexpectedEof
+                        ),
+                        "unexpected upstream read error: {err}"
+                    );
+                }
+                assert!(
+                    !body_tail.windows(5).any(|w| w == b"0\r\n\r\n"),
+                    "aborted chunked upload must not contain clean 0\\r\\n\\r\\n terminator"
+                );
+            });
 
-            // 2nd connection: respond 200 OK immediately while client stalls mid-stream -> proxy must return 504 via state.api_timeout.
+            // 2nd connection: respond 200 OK immediately while client stalls mid-stream -> proxy must return 504 via api_deadline.
             let (mut sock2, _) = raw_upstream.accept().await.unwrap();
             let mut hdr2 = Vec::new();
+            let mut b2 = [0u8; 1];
             while !hdr2.ends_with(b"\r\n\r\n") {
-                sock2.read_exact(&mut b).await.unwrap();
-                hdr2.push(b[0]);
+                sock2.read_exact(&mut b2).await.unwrap();
+                hdr2.push(b2[0]);
             }
             let _ = sock2
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
                 .await;
+
+            check1.await.unwrap();
         });
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1660,10 +1680,6 @@ mod tests {
         drop(client2);
 
         upstream_task.await.unwrap();
-        assert!(
-            !upstream_saw_clean_end.load(Ordering::SeqCst),
-            "aborted chunked upload must not terminate with 0\\r\\n\\r\\n"
-        );
         handle.stop(true).await;
     }
 
