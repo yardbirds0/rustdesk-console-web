@@ -17,7 +17,7 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 const MAX_API_BODY_BYTES: u64 = 200 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -36,6 +36,7 @@ struct AppState {
     backend_base: Url,
     trusted_proxy: bool,
     max_api_body_bytes: u64,
+    api_timeout: Duration,
     ws_handshake_timeout: Duration,
     ws_send_timeout: Duration,
     ws_idle_timeout: Duration,
@@ -71,6 +72,7 @@ impl AppState {
             backend_base,
             trusted_proxy,
             max_api_body_bytes: MAX_API_BODY_BYTES,
+            api_timeout,
             ws_handshake_timeout: WS_HANDSHAKE_TIMEOUT,
             ws_send_timeout: WS_SEND_TIMEOUT,
             ws_idle_timeout,
@@ -202,7 +204,10 @@ fn resolve_api_url(base: &Url, uri: &actix_web::http::Uri) -> Option<Url> {
             return None;
         }
         let decoded = decode_percent_ascii(segment)?;
-        if decoded == "." || decoded == ".." || decoded.contains('\\') || decoded.contains('\0') {
+        if decoded.contains('\\')
+            || decoded.contains('\0')
+            || decoded.split('/').any(|part| part == "." || part == "..")
+        {
             return None;
         }
     }
@@ -594,6 +599,20 @@ async fn ws_proxy(
     resp.body(BodyStream::new(response_stream))
 }
 
+async fn wait_for_abort(rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow_and_update() {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            if *rx.borrow() {
+                return;
+            }
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
 async fn api_proxy(
     req: HttpRequest,
     mut payload: web::Payload,
@@ -636,8 +655,8 @@ async fn api_proxy(
     let has_chunked = req.headers().contains_key("transfer-encoding");
     let overflowed = Arc::new(AtomicBool::new(false));
     let read_failed = Arc::new(AtomicBool::new(false));
-    let abort_body = Arc::new(AtomicBool::new(false));
     let body_completed = Arc::new(AtomicBool::new(false));
+    let mut abort_tx: Option<watch::Sender<bool>> = None;
     let mut body_done_rx = None;
     let is_body_method = matches!(
         *req.method(),
@@ -655,38 +674,50 @@ async fn api_proxy(
         }
         let (tx, rx) = mpsc::channel::<Result<Bytes, io::Error>>(8);
         let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let (sig_tx, mut pump_abort_rx) = watch::channel(false);
+        let stream_abort_rx = pump_abort_rx.clone();
+        abort_tx = Some(sig_tx);
         body_done_rx = Some(done_rx);
         let overflow_flag = overflowed.clone();
         let failed_flag = read_failed.clone();
-        let abort_flag = abort_body.clone();
         let completed_flag = body_completed.clone();
         actix_web::rt::spawn(async move {
             let mut total: u64 = 0;
             loop {
-                if abort_flag.load(Ordering::SeqCst) {
+                if *pump_abort_rx.borrow() {
+                    let _ = tx.try_send(Err(io::Error::other("request body aborted")));
                     break;
                 }
-                match payload.next().await {
+                let next_chunk = tokio::select! {
+                    _ = wait_for_abort(&mut pump_abort_rx) => {
+                        let _ = tx.try_send(Err(io::Error::other("request body aborted")));
+                        break;
+                    }
+                    chunk = payload.next() => chunk,
+                };
+                match next_chunk {
                     Some(Ok(bytes)) => {
                         total = total.saturating_add(bytes.len() as u64);
                         if total > max_body_bytes {
                             overflow_flag.store(true, Ordering::SeqCst);
-                            let _ = tx
-                                .send(Err(io::Error::new(
+                            tokio::select! {
+                                _ = tx.send(Err(io::Error::new(
                                     io::ErrorKind::InvalidData,
                                     "payload exceeds limit",
-                                )))
-                                .await;
+                                ))) => {}
+                                _ = wait_for_abort(&mut pump_abort_rx) => {}
+                            }
                             break;
                         }
                         if !bytes.is_empty() && !tx.is_closed() {
                             tokio::select! {
                                 res = tx.send(Ok(bytes)) => {
-                                    if res.is_err() && abort_flag.load(Ordering::SeqCst) {
+                                    if res.is_err() && *pump_abort_rx.borrow() {
                                         break;
                                     }
                                 }
-                                _ = tokio::time::sleep(Duration::from_millis(50)), if abort_flag.load(Ordering::SeqCst) => {
+                                _ = wait_for_abort(&mut pump_abort_rx) => {
+                                    let _ = tx.try_send(Err(io::Error::other("request body aborted")));
                                     break;
                                 }
                             }
@@ -694,7 +725,10 @@ async fn api_proxy(
                     }
                     Some(Err(e)) => {
                         failed_flag.store(true, Ordering::SeqCst);
-                        let _ = tx.send(Err(io::Error::other(e.to_string()))).await;
+                        tokio::select! {
+                            _ = tx.send(Err(io::Error::other(e.to_string()))) => {}
+                            _ = wait_for_abort(&mut pump_abort_rx) => {}
+                        }
                         break;
                     }
                     None => {
@@ -705,9 +739,35 @@ async fn api_proxy(
             }
             let _ = done_tx.send(());
         });
-        let req_stream = futures_util::stream::unfold(rx, |mut rx| async move {
-            rx.recv().await.map(|item| (item, rx))
-        });
+        let req_stream = futures_util::stream::unfold(
+            (rx, stream_abort_rx, false),
+            |(mut rx, mut abort_rx, terminated)| async move {
+                if terminated {
+                    return None;
+                }
+                if *abort_rx.borrow() {
+                    return Some((
+                        Err(io::Error::other("request body aborted")),
+                        (rx, abort_rx, true),
+                    ));
+                }
+                tokio::select! {
+                    _ = wait_for_abort(&mut abort_rx) => Some((
+                        Err(io::Error::other("request body aborted")),
+                        (rx, abort_rx, true),
+                    )),
+                    next = rx.recv() => match next {
+                        Some(Ok(bytes)) => Some((Ok(bytes), (rx, abort_rx, false))),
+                        Some(Err(err)) => Some((Err(err), (rx, abort_rx, true))),
+                        None if *abort_rx.borrow() => Some((
+                            Err(io::Error::other("request body aborted")),
+                            (rx, abort_rx, true),
+                        )),
+                        None => None,
+                    },
+                }
+            },
+        );
         builder = builder.body(reqwest::Body::wrap_stream(req_stream));
     } else if is_body_method {
         builder = builder.header("Content-Length", 0);
@@ -717,14 +777,21 @@ async fn api_proxy(
         Ok(upstream) => {
             if let Some(done_rx) = body_done_rx {
                 if upstream.status().is_success() {
-                    if tokio::time::timeout(API_TIMEOUT, done_rx).await.is_err() {
-                        abort_body.store(true, Ordering::SeqCst);
+                    if tokio::time::timeout(state.api_timeout, done_rx)
+                        .await
+                        .is_err()
+                    {
+                        if let Some(ref abort) = abort_tx {
+                            let _ = abort.send(true);
+                        }
                         return HttpResponse::GatewayTimeout()
                             .force_close()
                             .body("Request payload timed out");
                     }
-                } else {
-                    abort_body.store(true, Ordering::SeqCst);
+                } else if !body_completed.load(Ordering::SeqCst)
+                    && let Some(ref abort) = abort_tx
+                {
+                    let _ = abort.send(true);
                 }
             }
             if overflowed.load(Ordering::SeqCst) {
@@ -749,7 +816,9 @@ async fn api_proxy(
             .force_close()
             .body("Request payload exceeds 200 MB limit"),
         Err(e) => {
-            abort_body.store(true, Ordering::SeqCst);
+            if let Some(ref abort) = abort_tx {
+                let _ = abort.send(true);
+            }
             log::error!("Proxy error: {}", e);
             HttpResponse::BadGateway().body("Backend temporarily unavailable")
         }
@@ -1164,11 +1233,27 @@ mod tests {
             "oidc_state=xyz; Path=/"
         );
 
-        // Path traversal attempts (/api/.., %2e%2e, backslash) sent raw on the wire are rejected with 400.
+        // Encoded slash without dot segments is preserved verbatim.
+        let encoded_slash = client
+            .get(format!("http://{untrusted_addr}/api/tags/team%2fops"))
+            .header("Authorization", "Bearer test-only")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(encoded_slash.status(), reqwest::StatusCode::ACCEPTED);
+        assert_eq!(
+            encoded_slash.headers().get("x-upstream-uri").unwrap(),
+            "/api/tags/team%2fops"
+        );
+
+        // Path traversal attempts (/api/.., %2e%2e, %2f dot segments, backslash) sent raw on the wire are rejected with 400.
         for bad_path in [
             "/api/../secret",
             "/api/%2e%2e/secret",
             "/api/foo/%2e%2e/bar",
+            "/api/..%2fsecret",
+            "/api/foo%2f..%2fbar",
+            "/api/foo%2f.",
             "/api/a\\b",
             "/api/a%5cb",
         ] {
@@ -1453,6 +1538,132 @@ mod tests {
         assert!(over.starts_with("HTTP/1.1 413 "), "{over}");
 
         upstream_task.await.unwrap();
+        handle.stop(true).await;
+    }
+
+    #[actix_web::test]
+    async fn aborted_or_timed_out_streaming_upload_wakes_pump_and_truncates_chunked_body() {
+        let raw_upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let raw_upstream_addr = raw_upstream.local_addr().unwrap();
+        let upstream_saw_clean_end = Arc::new(AtomicBool::new(false));
+        let saw_clean_clone = upstream_saw_clean_end.clone();
+
+        let upstream_task = tokio::spawn(async move {
+            // 1st connection: reject immediately with 401 without draining incoming body,
+            // then inspect whatever arrives before EOF to ensure hyper aborted the chunked stream
+            // instead of writing a clean `0\r\n\r\n` terminator.
+            let (mut sock1, _) = raw_upstream.accept().await.unwrap();
+            let mut hdr1 = Vec::new();
+            let mut b = [0u8; 1];
+            while !hdr1.ends_with(b"\r\n\r\n") {
+                sock1.read_exact(&mut b).await.unwrap();
+                hdr1.push(b[0]);
+            }
+            sock1
+                .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 6\r\n\r\ndenied")
+                .await
+                .unwrap();
+            let mut body_tail = Vec::new();
+            let _ = tokio::time::timeout(
+                Duration::from_millis(500),
+                sock1.read_to_end(&mut body_tail),
+            )
+            .await;
+            if body_tail.ends_with(b"0\r\n\r\n") {
+                saw_clean_clone.store(true, Ordering::SeqCst);
+            }
+
+            // 2nd connection: respond 200 OK immediately while client stalls mid-stream -> proxy must return 504 via state.api_timeout.
+            let (mut sock2, _) = raw_upstream.accept().await.unwrap();
+            let mut hdr2 = Vec::new();
+            while !hdr2.ends_with(b"\r\n\r\n") {
+                sock2.read_exact(&mut b).await.unwrap();
+                hdr2.push(b[0]);
+            }
+            let _ = sock2
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await;
+        });
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = web::Data::new(AppState::new(
+            &format!("http://{raw_upstream_addr}"),
+            false,
+            Duration::from_millis(200),
+            Duration::from_secs(5),
+        ));
+        let server = HttpServer::new(move || {
+            App::new()
+                .app_data(state.clone())
+                .configure(configure_routes)
+        })
+        .workers(1)
+        .listen(listener)
+        .unwrap()
+        .run();
+        let handle = server.handle();
+        actix_web::rt::spawn(server);
+
+        // 1. Early 401 while client pushes many chunks: proxy returns 401 immediately and aborts upstream chunked stream.
+        let mut client1 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        client1
+            .write_all(
+                format!(
+                    "POST /api/upload HTTP/1.1\r\nHost: {addr}\r\nTransfer-Encoding: chunked\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let chunk_frame = format!("{:x}\r\n{}\r\n", 8192, "a".repeat(8192));
+        for _ in 0..16 {
+            if client1.write_all(chunk_frame.as_bytes()).await.is_err() {
+                break;
+            }
+        }
+        let mut resp1 = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), client1.read_to_end(&mut resp1))
+            .await
+            .expect("401 response timed out")
+            .unwrap();
+        let resp1_str = String::from_utf8_lossy(&resp1);
+        assert!(resp1_str.starts_with("HTTP/1.1 401 "), "{resp1_str}");
+        assert!(
+            resp1_str.to_ascii_lowercase().contains("connection: close"),
+            "{resp1_str}"
+        );
+        drop(client1);
+
+        // 2. Early 200 OK while client stalls mid-body: state.api_timeout (200 ms) triggers 504 Gateway Timeout.
+        let mut client2 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        client2
+            .write_all(
+                format!(
+                    "POST /api/upload HTTP/1.1\r\nHost: {addr}\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let mut resp2 = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), client2.read_to_end(&mut resp2))
+            .await
+            .expect("504 response timed out")
+            .unwrap();
+        let resp2_str = String::from_utf8_lossy(&resp2);
+        assert!(resp2_str.starts_with("HTTP/1.1 504 "), "{resp2_str}");
+        assert!(
+            resp2_str.ends_with("Request payload timed out"),
+            "{resp2_str}"
+        );
+        drop(client2);
+
+        upstream_task.await.unwrap();
+        assert!(
+            !upstream_saw_clean_end.load(Ordering::SeqCst),
+            "aborted chunked upload must not terminate with 0\\r\\n\\r\\n"
+        );
         handle.stop(true).await;
     }
 
