@@ -274,3 +274,18 @@ test('backoff is bounded and storage never requires credentials', () => {
   saveUpdate(null);
   expect(readSavedUpdate()).toBeNull();
 });
+
+test('decodeCapabilities preserves valid notices and ignores malformed advisory notices without failing decode', () => {
+  const withNotices = capability({
+    notices: [
+      {
+        code: 'LEGACY_UPDATER_CONTAINER',
+        message: 'Running in 3-container compatibility mode.',
+      },
+    ],
+  });
+  expect(decodeCapabilities(withNotices)).toEqual(withNotices);
+  expect(
+    decodeCapabilities({ ...capability(), notices: 'invalid' }),
+  ).toEqual(capability());
+});

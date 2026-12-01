@@ -52,6 +52,8 @@ export default {
   'app.systemUpdate.loginExpired': 'Sign in again to view the update.',
   'app.systemUpdate.verifyPending': 'Verifying the updated page…',
   'app.systemUpdate.refreshPage': 'Refresh page',
+  'app.systemUpdate.legacyUpdaterNotice':
+    'Running in 3-container compatibility mode; one-click updates continue to work normally. To remove the dedicated updater container, switch to the 2-container docker-compose.yml using the update guide.',
   'app.systemUpdate.status.queued': 'Waiting to update',
   'app.systemUpdate.status.running': 'Updating…',
   'app.systemUpdate.status.succeeded': 'Update completed',

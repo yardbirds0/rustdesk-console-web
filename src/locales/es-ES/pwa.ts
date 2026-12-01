@@ -55,6 +55,8 @@ export default {
     'Vuelve a iniciar sesión para ver la actualización.',
   'app.systemUpdate.verifyPending': 'Verificando la página actualizada…',
   'app.systemUpdate.refreshPage': 'Actualizar página',
+  'app.systemUpdate.legacyUpdaterNotice':
+    'En modo de compatibilidad de 3 contenedores; las actualizaciones en un clic siguen funcionando normalmente. Para eliminar el contenedor updater dedicado, cambia al docker-compose.yml de 2 contenedores siguiendo la guía de actualización.',
   'app.systemUpdate.status.queued': 'En espera para actualizar',
   'app.systemUpdate.status.running': 'Actualizando…',
   'app.systemUpdate.status.succeeded': 'Actualización completada',

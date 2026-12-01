@@ -52,6 +52,8 @@ export default {
     'Войдите снова, чтобы просмотреть обновление.',
   'app.systemUpdate.verifyPending': 'Проверка обновлённой страницы…',
   'app.systemUpdate.refreshPage': 'Обновить страницу',
+  'app.systemUpdate.legacyUpdaterNotice':
+    'Работа в режиме совместимости с 3 контейнерами; обновления в один клик продолжают работать как обычно. Чтобы убрать отдельный контейнер updater, перейдите на docker-compose.yml с 2 контейнерами по руководству по обновлению.',
   'app.systemUpdate.status.queued': 'Ожидание обновления',
   'app.systemUpdate.status.running': 'Обновление…',
   'app.systemUpdate.status.succeeded': 'Обновление завершено',

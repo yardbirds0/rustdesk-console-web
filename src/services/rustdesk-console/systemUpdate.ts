@@ -25,6 +25,7 @@ export interface Capabilities {
   database: DatabaseKind | null;
   current: { backend: string; web: string } | null;
   blockers: Blocker[];
+  notices?: Blocker[];
   activeJobId: string | null;
 }
 export interface UpdatePlan {
@@ -151,7 +152,7 @@ function decode<T>(value: unknown, valid: boolean): T {
   return value as T;
 }
 export function decodeCapabilities(value: unknown): Capabilities {
-  return decode(
+  const decoded = decode<Capabilities>(
     value,
     protocol(value) &&
       nullableString(value.installationId) &&
@@ -169,6 +170,15 @@ export function decodeCapabilities(value: unknown): Capabilities {
       blockers(value.blockers) &&
       nullableString(value.activeJobId),
   );
+  if (
+    'notices' in decoded &&
+    decoded.notices !== undefined &&
+    !blockers(decoded.notices)
+  ) {
+    const { notices: _ignored, ...rest } = decoded;
+    return rest;
+  }
+  return decoded;
 }
 export function decodePlan(value: unknown): UpdatePlan {
   return decode(
