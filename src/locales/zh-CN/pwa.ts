@@ -40,6 +40,8 @@ export default {
   'app.systemUpdate.loginExpired': '请重新登录以查看更新状态。',
   'app.systemUpdate.verifyPending': '正在验证更新后的页面…',
   'app.systemUpdate.refreshPage': '刷新页面',
+  'app.systemUpdate.legacyUpdaterNotice':
+    '当前处于旧版三容器兼容模式，可继续正常一键更新；如需精简掉 updater 容器，可按更新指南切换为新版两容器 docker-compose.yml。',
   'app.systemUpdate.status.queued': '等待更新',
   'app.systemUpdate.status.running': '正在更新…',
   'app.systemUpdate.status.succeeded': '更新完成',

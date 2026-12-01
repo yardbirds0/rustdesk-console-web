@@ -27,6 +27,13 @@ import type { SystemUpdateView } from './useSystemUpdate';
 
 const { Paragraph, Text, Link } = Typography;
 const manualUrl = 'https://github.com/databk/rustdesk-console#readme';
+const migrationGuideUrl =
+  'https://github.com/databk/rustdesk-console/blob/main/docs/system-update.md';
+
+function noticeKey(code: string): string | null {
+  if (code === 'LEGACY_UPDATER_CONTAINER') return 'legacyUpdaterNotice';
+  return null;
+}
 
 function reasonKey(code?: string) {
   if (!code) return 'blocked';
@@ -247,6 +254,13 @@ const UpdateCheckModal: React.FC<{
         (blocker) => [reasonKey(blocker.code), blocker],
       ),
     ).values(),
+  ];
+  const notices = [
+    ...new Set(
+      (update.capabilities?.notices || [])
+        .map((notice) => noticeKey(notice.code))
+        .filter((key): key is string => Boolean(key)),
+    ),
   ];
   const busy = ['checking', 'submitting', 'tracking', 'reconnecting'].includes(
     update.state,
@@ -523,6 +537,25 @@ const UpdateCheckModal: React.FC<{
               )}
           </>
         )}
+        {!activeJob &&
+          !auth &&
+          notices.map((key) => (
+            <Alert
+              key={key}
+              showIcon
+              type="info"
+              title={text(key)}
+              description={
+                <Link
+                  href={migrationGuideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {text('manual')}
+                </Link>
+              }
+            />
+          ))}
       </Space>
     </Modal>
   );

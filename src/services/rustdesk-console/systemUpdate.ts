@@ -25,6 +25,7 @@ export interface Capabilities {
   database: DatabaseKind | null;
   current: { backend: string; web: string } | null;
   blockers: Blocker[];
+  notices?: Blocker[];
   activeJobId: string | null;
 }
 export interface UpdatePlan {
@@ -167,6 +168,7 @@ export function decodeCapabilities(value: unknown): Capabilities {
           string(value.current.backend) &&
           string(value.current.web))) &&
       blockers(value.blockers) &&
+      (value.notices === undefined || blockers(value.notices)) &&
       nullableString(value.activeJobId),
   );
 }

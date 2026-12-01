@@ -759,3 +759,73 @@ test('downtime lease is bound to modal visibility even when controller stays mou
   await settle();
   expect(isUpdateDowntime()).toBe(false);
 });
+
+test('renders non-blocking legacy 3-container notice on check and completion views, hides it while updating, and ignores unknown codes', async () => {
+  nextCapability = capability({
+    notices: [
+      {
+        code: 'LEGACY_UPDATER_CONTAINER',
+        message: 'Raw backend message must never be shown directly.',
+      },
+      {
+        code: 'UNKNOWN_FUTURE_NOTICE',
+        message: 'Ignored.',
+      },
+    ],
+  });
+  // 1. Preview view: notice is visible alongside enabled Update button.
+  const view = render(React.createElement(TestModal, { open: true }));
+  await settle();
+  expect(
+    view.getByText(en['app.systemUpdate.legacyUpdaterNotice']),
+  ).toBeTruthy();
+  expect(
+    view.queryByText('Raw backend message must never be shown directly.'),
+  ).toBeNull();
+  expect(
+    view
+      .getByRole('button', { name: en['app.systemUpdate.action'] })
+      .hasAttribute('disabled'),
+  ).toBe(false);
+  const guideLink = view.getByRole('link', {
+    name: en['app.systemUpdate.manual'],
+  });
+  expect(guideLink.getAttribute('href')).toBe(
+    'https://github.com/databk/rustdesk-console/blob/main/docs/system-update.md',
+  );
+  view.unmount();
+
+  // 2. Completion view (`status === 'succeeded'`): notice still appears with Update completed banner.
+  current = job({
+    status: 'succeeded',
+    phase: 'committing',
+    finishedAt: '2026-09-29T00:05:00Z',
+    resultCode: 'UPDATED',
+  });
+  nextPlan = plan({
+    changes: false,
+    executable: false,
+    components: nextPlan.components.map((c) => ({
+      ...c,
+      action: 'unchanged' as const,
+      current: c.target,
+    })),
+  });
+  const doneView = render(React.createElement(TestModal, { open: true }));
+  await settle();
+  expect(
+    doneView.getByText(en['app.systemUpdate.status.succeeded']),
+  ).toBeTruthy();
+  expect(
+    doneView.getByText(en['app.systemUpdate.legacyUpdaterNotice']),
+  ).toBeTruthy();
+  doneView.unmount();
+
+  // 3. Active running job: notice is hidden while update is in progress.
+  current = job({ status: 'running', phase: 'switching' });
+  const activeView = render(React.createElement(TestModal, { open: true }));
+  await settle();
+  expect(
+    activeView.queryByText(en['app.systemUpdate.legacyUpdaterNotice']),
+  ).toBeNull();
+});
