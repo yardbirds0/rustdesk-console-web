@@ -152,7 +152,7 @@ function decode<T>(value: unknown, valid: boolean): T {
   return value as T;
 }
 export function decodeCapabilities(value: unknown): Capabilities {
-  return decode(
+  const decoded = decode<Capabilities>(
     value,
     protocol(value) &&
       nullableString(value.installationId) &&
@@ -168,9 +168,17 @@ export function decodeCapabilities(value: unknown): Capabilities {
           string(value.current.backend) &&
           string(value.current.web))) &&
       blockers(value.blockers) &&
-      (value.notices === undefined || blockers(value.notices)) &&
       nullableString(value.activeJobId),
   );
+  if (
+    'notices' in decoded &&
+    decoded.notices !== undefined &&
+    !blockers(decoded.notices)
+  ) {
+    const { notices: _ignored, ...rest } = decoded;
+    return rest;
+  }
+  return decoded;
 }
 export function decodePlan(value: unknown): UpdatePlan {
   return decode(

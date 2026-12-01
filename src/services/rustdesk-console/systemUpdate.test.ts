@@ -275,7 +275,7 @@ test('backoff is bounded and storage never requires credentials', () => {
   expect(readSavedUpdate()).toBeNull();
 });
 
-test('decodeCapabilities accepts optional valid notices and rejects malformed notices', () => {
+test('decodeCapabilities preserves valid notices and ignores malformed advisory notices without failing decode', () => {
   const withNotices = capability({
     notices: [
       {
@@ -285,7 +285,7 @@ test('decodeCapabilities accepts optional valid notices and rejects malformed no
     ],
   });
   expect(decodeCapabilities(withNotices)).toEqual(withNotices);
-  expect(() =>
+  expect(
     decodeCapabilities({ ...capability(), notices: 'invalid' }),
-  ).toThrow('INVALID_RESPONSE');
+  ).toEqual(capability());
 });

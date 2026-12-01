@@ -539,6 +539,8 @@ const UpdateCheckModal: React.FC<{
         )}
         {!activeJob &&
           !auth &&
+          update.state !== 'submitting' &&
+          update.state !== 'reconnecting' &&
           notices.map((key) => (
             <Alert
               key={key}
