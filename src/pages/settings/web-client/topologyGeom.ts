@@ -83,8 +83,7 @@ function splitCubic(
   const m123y = (m12y + m23y) / 2;
   const mx = (m012x + m123x) / 2;
   const my = (m012y + m123y) / 2;
-  const chord =
-    Math.hypot(mx - x0, my - y0) + Math.hypot(x1 - mx, y1 - my);
+  const chord = Math.hypot(mx - x0, my - y0) + Math.hypot(x1 - mx, y1 - my);
   return {
     d: `M ${x0} ${y0} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x1} ${y1}`,
     firstHalfD: `M ${x0} ${y0} C ${m01x} ${m01y}, ${m012x} ${m012y}, ${mx} ${my}`,
@@ -314,8 +313,7 @@ export function computeUnifiedTopologyGeom(
       case 'planned':
         return intl.formatMessage({
           id: 'pages.webClientSettings.topo.p2pRailPlanned',
-          defaultMessage:
-            'WebRTC P2P Direct (Stage 3 Plan · Controlled Relay active)',
+          defaultMessage: 'WebRTC P2P Direct (Stage 3 Plan)',
         });
       case 'disabled':
         return intl.formatMessage({
@@ -337,8 +335,7 @@ export function computeUnifiedTopologyGeom(
       case 'blocked_peer':
         return intl.formatMessage({
           id: 'pages.webClientSettings.topo.p2pRailBlockedPeer',
-          defaultMessage:
-            'WebRTC P2P Blocked · Device or permission not ready',
+          defaultMessage: 'WebRTC P2P Blocked · Device or permission not ready',
         });
       case 'fallback':
         return intl.formatMessage({

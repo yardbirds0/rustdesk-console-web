@@ -73,7 +73,7 @@ const WebClientSettings: React.FC = () => {
 
   const scrollPaneTo = useCallback((top: number, smooth: boolean) => {
     const pane = scrollPaneRef.current;
-    if (!pane) return;
+    if (!pane || pane.scrollHeight <= pane.clientHeight + 2) return;
     if (typeof pane.scrollTo === 'function') {
       pane.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
     } else {
@@ -92,13 +92,17 @@ const WebClientSettings: React.FC = () => {
       const scrollToTarget = () => {
         const pane = scrollPaneRef.current;
         const target = document.getElementById(groupId);
-        if (!pane || !target) return;
-        const top =
-          target.getBoundingClientRect().top -
-          pane.getBoundingClientRect().top +
-          pane.scrollTop -
-          14;
-        scrollPaneTo(Math.max(0, top), true);
+        if (!target) return;
+        if (pane && pane.scrollHeight > pane.clientHeight + 2) {
+          const top =
+            target.getBoundingClientRect().top -
+            pane.getBoundingClientRect().top +
+            pane.scrollTop -
+            14;
+          scrollPaneTo(Math.max(0, top), true);
+        } else if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         if (focusId) {
           if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
           focusTimerRef.current = setTimeout(() => {
@@ -289,8 +293,11 @@ const WebClientSettings: React.FC = () => {
             state.setDraft((prev) => ({ ...prev, enabled: checked }))
           }
           deviceOptions={deviceOptions}
+          devicesLoading={state.devicesLoading}
           selectedDeviceUuid={state.selectedDeviceUuid}
           onSelectDevice={state.handleSelectDevice}
+          onSearchDevices={state.handleSearchDevices}
+          onDevicePopupScroll={state.handleDevicePopupScroll}
           lastCheckedLabel={lastCheckedLabel}
           deviceEval={state.deviceEval}
           onJump={handleJump}
@@ -428,6 +435,7 @@ const WebClientSettings: React.FC = () => {
                   localServer={state.localServer}
                   isLocalMode={state.isLocalMode}
                   keyLocked={state.keyLocked}
+                  discoveredKeyMismatch={state.discoveredKeyMismatch}
                   editingKey={state.editingKey}
                   keyDraftInput={state.keyDraftInput}
                   effServers={state.effServers}
@@ -450,7 +458,9 @@ const WebClientSettings: React.FC = () => {
                       idServerUrl: local.idServerUrl,
                       relayServerUrl: local.relayServerUrl,
                       serverPublicKey:
-                        local.publicKeyReadable && local.serverPublicKey
+                        !prev.serverPublicKey.trim() &&
+                        local.publicKeyReadable &&
+                        local.serverPublicKey
                           ? local.serverPublicKey
                           : prev.serverPublicKey,
                     }));
@@ -475,6 +485,7 @@ const WebClientSettings: React.FC = () => {
                   onStartEditKey={state.handleStartEditKey}
                   onKeyChange={state.handleKeyChange}
                   onKeyBlur={state.handleKeyBlur}
+                  onAdoptDiscoveredKey={state.handleAdoptDiscoveredKey}
                 />
 
                 <AccessSection
@@ -482,9 +493,12 @@ const WebClientSettings: React.FC = () => {
                   viewerDisplayName={state.viewerDisplayName}
                   viewer={state.viewer}
                   deviceOptions={deviceOptions}
+                  devicesLoading={state.devicesLoading}
                   selectedDeviceUuid={state.selectedDeviceUuid}
                   deviceEval={state.deviceEval}
                   onSelectDevice={state.handleSelectDevice}
+                  onSearchDevices={state.handleSearchDevices}
+                  onDevicePopupScroll={state.handleDevicePopupScroll}
                 />
               </div>
             ) : (

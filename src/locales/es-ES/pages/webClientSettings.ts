@@ -129,7 +129,7 @@ export default {
   'pages.webClientSettings.topo.p2pRailFallback':
     'Equipo no disponible o < 1.5.0 · Respaldo por hbbr',
   'pages.webClientSettings.topo.p2pRailPlanned':
-    'WebRTC P2P directo (Plan Fase 3 · Retransmisión activa)',
+    'WebRTC P2P directo (Plan Fase 3)',
   'pages.webClientSettings.topo.p2pRailPending':
     'WebRTC P2P activado · Pendiente probar señalización',
   'pages.webClientSettings.topo.p2pRailBlockedSignal':
@@ -220,6 +220,10 @@ export default {
   'pages.webClientSettings.servers.keyPasteNeeded': 'Pegar clave',
   'pages.webClientSettings.servers.keyPlaceholder':
     'Pega id_ed25519.pub (Base64 de 32 bytes)',
+  'pages.webClientSettings.servers.keyChangedNotice':
+    'La detección local encontró una clave distinta ({discovered}) a la aceptada ({current}). Se mantiene la clave aceptada hasta que la adoptes explícitamente.',
+  'pages.webClientSettings.servers.adoptDiscoveredKey':
+    'Adoptar clave detectada',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Debe empezar por ws:// o wss://',

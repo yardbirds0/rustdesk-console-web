@@ -7,8 +7,16 @@ import {
   jest,
   test,
 } from '@jest/globals';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from '@testing-library/react';
 import React from 'react';
+import { useWebClientSettings } from './useWebClientSettings';
 
 type GatewayProbeResult =
   import('@/features/web-client/core/gateway').GatewayProbeResult;
@@ -25,7 +33,12 @@ const mockProbeSettings =
     ) => Promise<API.WebClientProbeResult>
   >();
 const mockGetDevices =
-  jest.fn<() => Promise<API.PaginatedResult<API.DeviceItem>>>();
+  jest.fn<
+    (
+      params?: API.AdminDeviceListParams,
+      options?: Record<string, unknown>,
+    ) => Promise<API.PaginatedResult<API.DeviceItem>>
+  >();
 const mockProbeGateway =
   jest.fn<(...args: unknown[]) => Promise<GatewayProbeResult>>();
 const mockHistoryPush = jest.fn();
@@ -62,7 +75,10 @@ jest.mock('@/services/rustdesk-console', () => ({
     mockUpdateSettings(data),
   probeWebClientSettings: (data?: API.ProbeWebClientSettingsParams) =>
     mockProbeSettings(data),
-  getAdminDeviceList: () => mockGetDevices(),
+  getAdminDeviceList: (
+    params?: API.AdminDeviceListParams,
+    options?: Record<string, unknown>,
+  ) => mockGetDevices(params, options),
 }));
 
 jest.mock('@/features/web-client/core/gateway', () => ({
@@ -583,7 +599,11 @@ describe('WebClientSettings page', () => {
         url: 'wss://relay.unreachable.example/ws/relay',
         latencyMs: null,
       },
-      gatewayProbe: null,
+      gatewayProbe: {
+        gatewayPath: '/api/web-client/socket',
+        ticket: 'probe-tok',
+        expiresAt: '2026-12-04T08:05:00.000Z',
+      },
     });
     mockProbeGateway.mockResolvedValue({
       status: 'error',
@@ -593,11 +613,323 @@ describe('WebClientSettings page', () => {
 
     const view = render(React.createElement(WebClientSettingsPage));
     await waitFor(() => {
+      expect(mockProbeGateway).toHaveBeenCalledTimes(1);
       expect(view.getByText('Route Blocked')).toBeTruthy();
+      expect(view.getByText(/WebSocket Upgrade failed/)).toBeTruthy();
     });
 
     // Reverse-proxy & upstream network failures belong to wires, not node cards.
     expect(view.container.querySelectorAll('.nodeStateError').length).toBe(0);
     expect(view.container.querySelectorAll('.nodeErrorBadge').length).toBe(0);
+  });
+
+  test('never silently replaces an accepted public key when later local discovery rotates keys', async () => {
+    const ROTATED_KEY = Buffer.alloc(32, 9).toString('base64');
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings
+      .mockResolvedValueOnce({
+        checkedAt: '2026-12-04T08:00:00.000Z',
+        origin: {
+          status: 'ok',
+          effectiveOrigins: ['https://console.example.com'],
+          inherited: false,
+          siteFrontendOrigin: 'https://console.example.com',
+        },
+        publicKey: { status: 'ok' },
+        idServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbs:21118',
+          latencyMs: 2,
+        },
+        relayServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbr:21119',
+          latencyMs: 3,
+        },
+        gatewayProbe: null,
+        localServer: {
+          available: true,
+          source: 'docker',
+          idServerUrl: 'ws://hbbs:21118',
+          relayServerUrl: 'ws://hbbr:21119',
+          idLatencyMs: 2,
+          relayLatencyMs: 3,
+          publicKeyReadable: true,
+          serverPublicKey: VALID_KEY,
+        },
+      })
+      .mockResolvedValue({
+        checkedAt: '2026-12-04T08:01:00.000Z',
+        origin: {
+          status: 'ok',
+          effectiveOrigins: ['https://console.example.com'],
+          inherited: false,
+          siteFrontendOrigin: 'https://console.example.com',
+        },
+        publicKey: { status: 'ok' },
+        idServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbs:21118',
+          latencyMs: 2,
+        },
+        relayServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbr:21119',
+          latencyMs: 3,
+        },
+        gatewayProbe: null,
+        localServer: {
+          available: true,
+          source: 'docker',
+          idServerUrl: 'ws://hbbs:21118',
+          relayServerUrl: 'ws://hbbr:21119',
+          idLatencyMs: 2,
+          relayLatencyMs: 3,
+          publicKeyReadable: true,
+          serverPublicKey: ROTATED_KEY,
+        },
+      });
+    mockUpdateSettings.mockResolvedValue({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+
+    const { result } = renderHook(() => useWebClientSettings());
+    await waitFor(() => {
+      expect(result.current.isLocalMode).toBe(true);
+      expect(result.current.effServers.serverPublicKey).toBe(VALID_KEY);
+    });
+
+    // Connectivity probe detects rotated key B; accepted key A must remain unchanged.
+    await act(async () => {
+      await result.current.runProbe({ discoverLocal: true });
+    });
+    expect(result.current.discoveredKeyMismatch).toBe(true);
+    expect(result.current.effServers.serverPublicKey).toBe(VALID_KEY);
+
+    await act(async () => {
+      await result.current.handleSave();
+    });
+    expect(mockUpdateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ serverPublicKey: VALID_KEY }),
+    );
+
+    // Explicit adoption updates the draft to the newly discovered key.
+    act(() => {
+      result.current.handleAdoptDiscoveredKey();
+    });
+    expect(result.current.effServers.serverPublicKey).toBe(ROTATED_KEY);
+    expect(result.current.discoveredKeyMismatch).toBe(false);
+  });
+
+  test('preserves concurrent ICE/key edits during save and clears stale site origin when probe returns empty', async () => {
+    const NEW_KEY = Buffer.alloc(32, 8).toString('base64');
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: '',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings
+      .mockResolvedValueOnce({
+        checkedAt: '2026-12-04T08:00:00.000Z',
+        origin: {
+          status: 'ok',
+          effectiveOrigins: ['https://console.example.com'],
+          inherited: true,
+          siteFrontendOrigin: 'https://console.example.com',
+        },
+        publicKey: { status: 'ok' },
+        idServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbs:21118',
+          latencyMs: 2,
+        },
+        relayServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbr:21119',
+          latencyMs: 3,
+        },
+        gatewayProbe: null,
+      })
+      .mockResolvedValueOnce({
+        checkedAt: '2026-12-04T08:01:00.000Z',
+        origin: {
+          status: 'unconfigured',
+          effectiveOrigins: [],
+          inherited: false,
+          siteFrontendOrigin: '',
+        },
+        publicKey: { status: 'ok' },
+        idServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbs:21118',
+          latencyMs: 2,
+        },
+        relayServer: {
+          status: 'ok',
+          code: 'ok',
+          url: 'ws://hbbr:21119',
+          latencyMs: 3,
+        },
+        gatewayProbe: null,
+      });
+
+    let resolveSave!: (value: API.WebClientSettings) => void;
+    mockUpdateSettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() => useWebClientSettings());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.siteFrontendOrigin).toBe(
+        'https://console.example.com',
+      );
+    });
+
+    // Probe reports cleared siteFrontendOrigin -> must clear stale origin immediately.
+    await act(async () => {
+      await result.current.runProbe({ discoverLocal: false });
+    });
+    expect(result.current.siteFrontendOrigin).toBe('');
+
+    // Start save, then concurrently edit ICE text and key input while save is in flight.
+    act(() => {
+      result.current.setDraft((prev) => ({ ...prev, enabled: false }));
+    });
+    let pendingSave!: Promise<void>;
+    act(() => {
+      pendingSave = result.current.handleSave();
+    });
+    act(() => {
+      result.current.setIceServersText('stun:new.example.com:3478');
+      result.current.handleKeyChange(NEW_KEY);
+    });
+    await act(async () => {
+      resolveSave({
+        enabled: false,
+        allowedOrigin: '',
+        idServerUrl: 'ws://hbbs:21118',
+        relayServerUrl: 'ws://hbbr:21119',
+        serverPublicKey: VALID_KEY,
+        idUpstreamUrl: '',
+        relayUpstreamUrl: '',
+        siteFrontendOrigin: '',
+      });
+      await pendingSave;
+    });
+
+    expect(result.current.iceServersText).toBe('stun:new.example.com:3478');
+    expect(result.current.editingKey).toBe(true);
+    expect(result.current.keyDraftInput).toBe(NEW_KEY);
+  });
+
+  test('falls back to scrollIntoView on narrow screens and queries server-side device search', async () => {
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings.mockResolvedValue({
+      checkedAt: '2026-12-04T08:00:00.000Z',
+      origin: {
+        status: 'ok',
+        effectiveOrigins: ['https://console.example.com'],
+        inherited: false,
+        siteFrontendOrigin: 'https://console.example.com',
+      },
+      publicKey: { status: 'ok' },
+      idServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbs:21118',
+        latencyMs: 2,
+      },
+      relayServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbr:21119',
+        latencyMs: 3,
+      },
+      gatewayProbe: null,
+    });
+
+    const view = render(React.createElement(WebClientSettingsPage));
+    await waitFor(() => {
+      expect(view.getByText('hbbs · ID & Key')).toBeTruthy();
+    });
+
+    // When scrollPane is non-scrollable (mobile auto height), clicking a node calls scrollIntoView.
+    const serversSection = document.getElementById('grp-servers');
+    expect(serversSection).toBeTruthy();
+    const scrollIntoViewMock = jest.fn();
+    if (serversSection) {
+      serversSection.scrollIntoView = scrollIntoViewMock;
+    }
+    fireEvent.click(view.getByLabelText('hbbs · ID & Key'));
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+
+    // Server-side search queries beyond the initial 50 devices.
+    const remoteDevice: API.DeviceItem = {
+      guid: 'guid-999',
+      id: '999888777',
+      status: 1,
+      is_online: true,
+      info: { device_name: 'Lab-Host-999' },
+    } as API.DeviceItem;
+    mockGetDevices.mockResolvedValue({ data: [remoteDevice], total: 1 });
+
+    const { result } = renderHook(() => useWebClientSettings());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => {
+      result.current.handleSearchDevices('Lab-Host-999');
+    });
+    await waitFor(() => {
+      expect(mockGetDevices).toHaveBeenCalledWith(
+        expect.objectContaining({ device_name: 'Lab-Host-999' }),
+        expect.anything(),
+      );
+      expect(result.current.devices.some((d) => d.guid === 'guid-999')).toBe(
+        true,
+      );
+    });
   });
 });

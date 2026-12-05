@@ -112,7 +112,7 @@ export default {
   'pages.webClientSettings.topo.p2pRailFallback':
     '当前观察设备不支持或未就绪 · 将自动回退 hbbr 中继',
   'pages.webClientSettings.topo.p2pRailPlanned':
-    'WebRTC P2P 直连（阶段 3 规划 · 当前走受控中继）',
+    'WebRTC P2P 直连（阶段 3 规划）',
   'pages.webClientSettings.topo.p2pRailPending':
     'WebRTC P2P 已开启 · 待探测信令链路',
   'pages.webClientSettings.topo.p2pRailBlockedSignal':
@@ -204,6 +204,9 @@ export default {
   'pages.webClientSettings.servers.keyPasteNeeded': '需手动补填',
   'pages.webClientSettings.servers.keyPlaceholder':
     '粘贴 id_ed25519.pub（32 字节 Base64）',
+  'pages.webClientSettings.servers.keyChangedNotice':
+    '本机自动发现到不同的服务端公钥（{discovered}），当前仍保留已接受的公钥（{current}），如需替换请手动确认。',
+  'pages.webClientSettings.servers.adoptDiscoveredKey': '采用新发现的公钥',
 
   // Probe errors
   'pages.webClientSettings.probeError.invalidUrl':

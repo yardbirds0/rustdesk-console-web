@@ -14,6 +14,7 @@ export interface ServerSectionProps {
   localServer: API.WebClientLocalServerDiscovery | undefined;
   isLocalMode: boolean;
   keyLocked: boolean;
+  discoveredKeyMismatch: boolean;
   editingKey: boolean;
   keyDraftInput: string;
   effServers: EffectiveServers;
@@ -32,6 +33,7 @@ export interface ServerSectionProps {
   onStartEditKey: () => void;
   onKeyChange: (value: string) => void;
   onKeyBlur: () => void;
+  onAdoptDiscoveredKey: () => void;
 }
 
 const EndpointStatusTag: React.FC<{
@@ -82,6 +84,7 @@ export const ServerSection: React.FC<ServerSectionProps> = ({
   localServer,
   isLocalMode,
   keyLocked,
+  discoveredKeyMismatch,
   editingKey,
   keyDraftInput,
   effServers,
@@ -100,6 +103,7 @@ export const ServerSection: React.FC<ServerSectionProps> = ({
   onStartEditKey,
   onKeyChange,
   onKeyBlur,
+  onAdoptDiscoveredKey,
 }) => {
   const intl = useIntl();
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -409,6 +413,36 @@ export const ServerSection: React.FC<ServerSectionProps> = ({
                 defaultMessage:
                   'Must be a base64-encoded 32-byte key (same as the hbbs/hbbr key pair)',
               })}
+            </div>
+          )}
+          {discoveredKeyMismatch && localServer?.serverPublicKey && (
+            <div className={classNames(styles.permBanner, styles.pillWarn)}>
+              <span>
+                {intl.formatMessage(
+                  {
+                    id: 'pages.webClientSettings.servers.keyChangedNotice',
+                    defaultMessage:
+                      'Local discovery found a different public key ({discovered}) than the currently accepted key ({current}). Keeping accepted key until you explicitly adopt it.',
+                  },
+                  {
+                    current: maskServerPublicKey(effServers.serverPublicKey),
+                    discovered: maskServerPublicKey(
+                      localServer.serverPublicKey,
+                    ),
+                  },
+                )}
+              </span>
+              <button
+                type="button"
+                className={styles.linkBtn}
+                style={{ color: 'inherit', fontWeight: 600 }}
+                onClick={onAdoptDiscoveredKey}
+              >
+                {intl.formatMessage({
+                  id: 'pages.webClientSettings.servers.adoptDiscoveredKey',
+                  defaultMessage: 'Adopt Discovered Key',
+                })}
+              </button>
             </div>
           )}
         </div>

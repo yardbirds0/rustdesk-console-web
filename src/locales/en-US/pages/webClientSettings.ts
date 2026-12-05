@@ -123,7 +123,7 @@ export default {
   'pages.webClientSettings.topo.p2pRailFallback':
     'Selected device unavailable or < 1.5.0 · Falls back to hbbr relay',
   'pages.webClientSettings.topo.p2pRailPlanned':
-    'WebRTC P2P Direct (Stage 3 Plan · Controlled Relay active)',
+    'WebRTC P2P Direct (Stage 3 Plan)',
   'pages.webClientSettings.topo.p2pRailPending':
     'WebRTC P2P Enabled · Signaling probe pending',
   'pages.webClientSettings.topo.p2pRailBlockedSignal':
@@ -213,6 +213,9 @@ export default {
   'pages.webClientSettings.servers.keyPasteNeeded': 'Paste Required',
   'pages.webClientSettings.servers.keyPlaceholder':
     'Paste id_ed25519.pub (32-byte Base64)',
+  'pages.webClientSettings.servers.keyChangedNotice':
+    'Local discovery found a different public key ({discovered}) than the currently accepted key ({current}). Keeping accepted key until you explicitly adopt it.',
+  'pages.webClientSettings.servers.adoptDiscoveredKey': 'Adopt Discovered Key',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Must start with ws:// or wss://',

@@ -201,6 +201,10 @@ export const UnifiedTopologyNodes: React.FC<TopologyNodesProps> = ({
             <Switch
               id="masterWebClientSwitch"
               size="small"
+              aria-label={intl.formatMessage({
+                id: 'pages.webClientSettings.enabled',
+                defaultMessage: 'Enable Web Client',
+              })}
               checked={draftEnabled}
               disabled={switchDisabled}
               onChange={onToggleEnabled}

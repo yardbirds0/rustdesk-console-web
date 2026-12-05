@@ -12,9 +12,12 @@ export interface AccessSectionProps {
   viewerDisplayName: string;
   viewer: API.WebClientViewerPermissions;
   deviceOptions: DeviceOption[];
+  devicesLoading?: boolean;
   selectedDeviceUuid: string | undefined;
   deviceEval: EvaluatedDeviceReadiness;
   onSelectDevice: (uuid: string | undefined) => void;
+  onSearchDevices?: (value: string) => void;
+  onDevicePopupScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
 }
 
 export const AccessSection: React.FC<AccessSectionProps> = ({
@@ -22,9 +25,12 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
   viewerDisplayName,
   viewer,
   deviceOptions,
+  devicesLoading = false,
   selectedDeviceUuid,
   deviceEval,
   onSelectDevice,
+  onSearchDevices,
+  onDevicePopupScroll,
 }) => {
   const intl = useIntl();
 
@@ -148,7 +154,9 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                 size="small"
                 allowClear
                 showSearch
+                filterOption={onSearchDevices ? false : undefined}
                 optionFilterProp="label"
+                loading={devicesLoading}
                 style={{ minWidth: 200 }}
                 placeholder={intl.formatMessage({
                   id: 'pages.webClientSettings.access.selectDevice',
@@ -156,6 +164,8 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                 })}
                 value={selectedDeviceUuid}
                 options={deviceOptions}
+                onSearch={onSearchDevices}
+                onPopupScroll={onDevicePopupScroll}
                 onChange={onSelectDevice}
               />
               {deviceEval.hasDevice && (

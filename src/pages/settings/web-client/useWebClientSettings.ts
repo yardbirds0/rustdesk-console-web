@@ -37,25 +37,29 @@ import {
 } from './helpers';
 import { deriveRouteState } from './statusDerived';
 import { EMPTY_DRAFT, type EffectiveServers, type FormDraft } from './types';
+import { useDevicePicker } from './useDevicePicker';
 
 export function resolveEffectiveServers(
   targetDraft: FormDraft,
   localInfo?: API.WebClientLocalServerDiscovery,
 ): EffectiveServers {
-  if (targetDraft.serverMode === 'local' && localInfo?.available) {
-    return {
-      idServerUrl: localInfo.idServerUrl,
-      relayServerUrl: localInfo.relayServerUrl,
-      serverPublicKey:
-        localInfo.publicKeyReadable && localInfo.serverPublicKey
-          ? localInfo.serverPublicKey
-          : targetDraft.serverPublicKey,
-    };
-  }
+  // Never silently replace already-accepted URLs or public keys when a later
+  // local discovery returns different values; discovery only fills empty slots
+  // until the administrator explicitly adopts the newly discovered fingerprint.
+  const localAvailable =
+    targetDraft.serverMode === 'local' && Boolean(localInfo?.available);
   return {
-    idServerUrl: targetDraft.idServerUrl,
-    relayServerUrl: targetDraft.relayServerUrl,
-    serverPublicKey: targetDraft.serverPublicKey,
+    idServerUrl:
+      targetDraft.idServerUrl ||
+      (localAvailable ? localInfo?.idServerUrl || '' : ''),
+    relayServerUrl:
+      targetDraft.relayServerUrl ||
+      (localAvailable ? localInfo?.relayServerUrl || '' : ''),
+    serverPublicKey:
+      targetDraft.serverPublicKey ||
+      (localAvailable && localInfo?.publicKeyReadable
+        ? localInfo.serverPublicKey || ''
+        : ''),
   };
 }
 
@@ -91,7 +95,7 @@ export function useWebClientSettings() {
 
   const [siteFrontendOrigin, setSiteFrontendOrigin] = useState<string>('');
   const [draft, setDraftState] = useState<FormDraft>(EMPTY_DRAFT);
-  const [iceServersText, setIceServersText] = useState<string>(() =>
+  const [iceServersText, setIceServersTextState] = useState<string>(() =>
     loadIceServersText(),
   );
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
@@ -105,10 +109,7 @@ export function useWebClientSettings() {
   const [nginxOpen, setNginxOpen] = useState(false);
   const [probeFailed, setProbeFailed] = useState(false);
 
-  const [devices, setDevices] = useState<API.DeviceItem[]>([]);
-  const [selectedDeviceUuid, setSelectedDeviceUuid] = useState<
-    string | undefined
-  >(undefined);
+  const devicePicker = useDevicePicker();
   const [localServer, setLocalServer] = useState<
     API.WebClientLocalServerDiscovery | undefined
   >(undefined);
@@ -124,12 +125,19 @@ export function useWebClientSettings() {
   const originsTouchedRef = useRef(false);
   const draftVersionRef = useRef(0);
   const baselineDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
-  const selectedDeviceUuidRef = useRef<string | undefined>(undefined);
 
   const setDraft = useCallback<Dispatch<SetStateAction<FormDraft>>>(
     (updater) => {
       draftVersionRef.current += 1;
       setDraftState(updater);
+    },
+    [],
+  );
+
+  const setIceServersText = useCallback<Dispatch<SetStateAction<string>>>(
+    (updater) => {
+      draftVersionRef.current += 1;
+      setIceServersTextState(updater);
     },
     [],
   );
@@ -172,8 +180,8 @@ export function useWebClientSettings() {
 
         setProbeFailed(false);
         setProbeResult(res);
-        const discoveredSiteOrigin = res.origin.siteFrontendOrigin || '';
-        if (discoveredSiteOrigin) {
+        const discoveredSiteOrigin = res.origin?.siteFrontendOrigin ?? '';
+        if (typeof res.origin?.siteFrontendOrigin === 'string') {
           setSiteFrontendOrigin(discoveredSiteOrigin);
         }
 
@@ -332,25 +340,13 @@ export function useWebClientSettings() {
 
       setLoadFailed(false);
 
-      const sortedDevices = [...(devicesRes?.data ?? [])].sort((a, b) => {
-        if (Boolean(a.is_online) !== Boolean(b.is_online)) {
-          return a.is_online ? -1 : 1;
-        }
-        if (a.status !== b.status) return (b.status ?? 0) - (a.status ?? 0);
-        return a.id.localeCompare(b.id);
-      });
-      setDevices(sortedDevices);
-      const firstDeviceUuid = sortedDevices[0]?.guid;
-      const nextSelectedUuid =
-        selectedDeviceUuidRef.current &&
-        sortedDevices.some((d) => d.guid === selectedDeviceUuidRef.current)
-          ? selectedDeviceUuidRef.current
-          : firstDeviceUuid;
-      selectedDeviceUuidRef.current = nextSelectedUuid;
-      setSelectedDeviceUuid(nextSelectedUuid);
+      const nextSelectedUuid = devicePicker.hydrateInitialDevices(
+        devicesRes?.data ?? [],
+        devicesRes?.total,
+      );
 
       const loadedIceText = loadIceServersText();
-      setIceServersText(loadedIceText);
+      setIceServersTextState(loadedIceText);
 
       if (settingsRes) {
         configExists = true;
@@ -408,8 +404,7 @@ export function useWebClientSettings() {
   }, [loadAll]);
 
   const handleSelectDevice = (uuid: string | undefined) => {
-    selectedDeviceUuidRef.current = uuid;
-    setSelectedDeviceUuid(uuid);
+    devicePicker.selectDevice(uuid);
     void runProbe({ discoverLocal: false, deviceUuid: uuid });
   };
 
@@ -470,11 +465,13 @@ export function useWebClientSettings() {
   };
 
   const handleStartEditKey = () => {
+    draftVersionRef.current += 1;
     setEditingKey(true);
     setKeyDraftInput('');
   };
 
   const handleKeyChange = (value: string) => {
+    draftVersionRef.current += 1;
     if (!editingKey) setEditingKey(true);
     setKeyDraftInput(value);
   };
@@ -487,6 +484,16 @@ export function useWebClientSettings() {
     }
     setEditingKey(false);
     setKeyDraftInput('');
+  };
+
+  const handleAdoptDiscoveredKey = () => {
+    const discovered = localServer?.publicKeyReadable
+      ? localServer.serverPublicKey?.trim()
+      : '';
+    if (!discovered) return;
+    setEditingKey(false);
+    setKeyDraftInput('');
+    setDraft((prev) => ({ ...prev, serverPublicKey: discovered }));
   };
 
   const handleSave = async () => {
@@ -549,6 +556,7 @@ export function useWebClientSettings() {
     }
 
     const saveStartVersion = draftVersionRef.current;
+    const savingIceText = iceServersText;
     setSaving(true);
     try {
       const updated = await updateWebClientSettings({
@@ -558,10 +566,9 @@ export function useWebClientSettings() {
         relayServerUrl: eff.relayServerUrl.trim(),
         serverPublicKey: eff.serverPublicKey.trim(),
       });
-      const parsedIce = parseIceServersText(iceServersText);
+      const parsedIce = parseIceServersText(savingIceText);
       saveIceServers(parsedIce);
       const nextIceText = loadIceServersText();
-      setIceServersText(nextIceText);
 
       const nextDraft: FormDraft = {
         ...effectiveDraft,
@@ -576,6 +583,7 @@ export function useWebClientSettings() {
       );
       if (draftVersionRef.current === saveStartVersion) {
         setDraftState(nextDraft);
+        setIceServersTextState(nextIceText);
         setEditingKey(false);
         setKeyDraftInput('');
       }
@@ -588,7 +596,7 @@ export function useWebClientSettings() {
       void runProbe({
         targetDraft: nextDraft,
         discoverLocal: true,
-        deviceUuid: selectedDeviceUuidRef.current,
+        deviceUuid: devicePicker.selectedDeviceUuidRef.current,
         notifyOnError: true,
       });
     } catch (error: unknown) {
@@ -627,22 +635,19 @@ export function useWebClientSettings() {
     canFileTransfer: access.canWebClientFileTransfer,
     canManageRoles: access.isSuperAdmin || access.canRolesAssign,
   };
-  const selectedDeviceItem = useMemo(
-    () => devices.find((d) => d.guid === selectedDeviceUuid),
-    [devices, selectedDeviceUuid],
-  );
   const matchedDeviceProbe =
-    selectedDeviceUuid && probeResult?.device?.uuid === selectedDeviceUuid
+    devicePicker.selectedDeviceUuid &&
+    probeResult?.device?.uuid === devicePicker.selectedDeviceUuid
       ? probeResult.device
       : undefined;
   const deviceEval = useMemo(
     () =>
       evaluateTargetDevice(
         matchedDeviceProbe,
-        selectedDeviceItem,
+        devicePicker.selectedDeviceItem,
         viewer.canConnect,
       ),
-    [matchedDeviceProbe, selectedDeviceItem, viewer.canConnect],
+    [matchedDeviceProbe, devicePicker.selectedDeviceItem, viewer.canConnect],
   );
   const derived = useMemo(
     () =>
@@ -673,16 +678,30 @@ export function useWebClientSettings() {
   );
 
   const currentSignature = buildPersistedSignature(
-    draft,
+    editingKey && keyDraftInput.trim()
+      ? { ...draft, serverPublicKey: keyDraftInput.trim() }
+      : draft,
     localServer,
     iceServersText,
   );
   const isDirty = currentSignature !== savedSnapshot;
   const isLocalMode =
     draft.serverMode === 'local' && Boolean(localServer?.available);
-  const keyLocked =
+  const discoveredKeyTrimmed = localServer?.publicKeyReadable
+    ? localServer.serverPublicKey?.trim() || ''
+    : '';
+  const discoveredKeyMismatch = Boolean(
     isLocalMode &&
-    Boolean(localServer?.publicKeyReadable && localServer?.serverPublicKey);
+      discoveredKeyTrimmed &&
+      draft.serverPublicKey.trim() &&
+      discoveredKeyTrimmed !== draft.serverPublicKey.trim(),
+  );
+  const keyLocked = Boolean(
+    isLocalMode &&
+      discoveredKeyTrimmed &&
+      (!draft.serverPublicKey.trim() ||
+        discoveredKeyTrimmed === draft.serverPublicKey.trim()),
+  );
   const viewerDisplayName =
     initialState?.currentUser?.display_name ||
     initialState?.currentUser?.name ||
@@ -710,9 +729,10 @@ export function useWebClientSettings() {
     setKeyDraftInput,
     nginxOpen,
     setNginxOpen,
-    devices,
-    selectedDeviceUuid,
-    selectedDeviceItem,
+    devices: devicePicker.devices,
+    devicesLoading: devicePicker.devicesLoading,
+    selectedDeviceUuid: devicePicker.selectedDeviceUuid,
+    selectedDeviceItem: devicePicker.selectedDeviceItem,
     localServer,
     probeResult,
     gatewayProbe,
@@ -724,8 +744,11 @@ export function useWebClientSettings() {
     isDirty,
     isLocalMode,
     keyLocked,
+    discoveredKeyMismatch,
     loadAll,
     runProbe,
+    handleSearchDevices: devicePicker.handleSearchDevices,
+    handleDevicePopupScroll: devicePicker.handleDevicePopupScroll,
     handleSelectDevice,
     handleAddOrigin,
     handleRemoveOrigin,
@@ -733,6 +756,7 @@ export function useWebClientSettings() {
     handleStartEditKey,
     handleKeyChange,
     handleKeyBlur,
+    handleAdoptDiscoveredKey,
     handleSave,
   };
 }

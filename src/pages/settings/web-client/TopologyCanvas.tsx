@@ -33,8 +33,11 @@ export interface TopologyCanvasProps {
   onToggleEnabled: (checked: boolean) => void;
   webrtc?: WebRtcTopologyInput;
   deviceOptions: DeviceOption[];
+  devicesLoading?: boolean;
   selectedDeviceUuid: string | undefined;
   onSelectDevice: (uuid: string | undefined) => void;
+  onSearchDevices?: (value: string) => void;
+  onDevicePopupScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
   lastCheckedLabel: string;
   deviceEval: EvaluatedDeviceReadiness;
   onJump: (groupId: string, focusId?: string) => void;
@@ -70,8 +73,11 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   onToggleEnabled,
   webrtc = DEFAULT_WEBRTC_PLANNED,
   deviceOptions,
+  devicesLoading = false,
   selectedDeviceUuid,
   onSelectDevice,
+  onSearchDevices,
+  onDevicePopupScroll,
   lastCheckedLabel,
   deviceEval,
   onJump,
@@ -184,7 +190,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               variant="borderless"
               allowClear
               showSearch
+              filterOption={onSearchDevices ? false : undefined}
               optionFilterProp="label"
+              loading={devicesLoading}
               style={{ minWidth: 150, maxWidth: 210 }}
               placeholder={intl.formatMessage({
                 id: 'pages.webClientSettings.topo.noDeviceSelected',
@@ -192,6 +200,8 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               })}
               value={selectedDeviceUuid}
               options={deviceOptions}
+              onSearch={onSearchDevices}
+              onPopupScroll={onDevicePopupScroll}
               onChange={(val) => onSelectDevice(val)}
             />
           </div>

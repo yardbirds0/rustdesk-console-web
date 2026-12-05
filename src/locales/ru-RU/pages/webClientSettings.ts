@@ -127,8 +127,7 @@ export default {
     'Прямой канал WebRTC P2P · Автооткат на hbbr через 2,5с',
   'pages.webClientSettings.topo.p2pRailFallback':
     'Устройство недоступно или < 1.5.0 · Откат на hbbr relay',
-  'pages.webClientSettings.topo.p2pRailPlanned':
-    'Прямой WebRTC P2P (Этап 3 · Активен управляемый Relay)',
+  'pages.webClientSettings.topo.p2pRailPlanned': 'Прямой WebRTC P2P (Этап 3)',
   'pages.webClientSettings.topo.p2pRailPending':
     'WebRTC P2P включён · Ожидание проверки сигналинга',
   'pages.webClientSettings.topo.p2pRailBlockedSignal':
@@ -219,6 +218,10 @@ export default {
   'pages.webClientSettings.servers.keyPasteNeeded': 'Нужно вставить',
   'pages.webClientSettings.servers.keyPlaceholder':
     'Вставьте id_ed25519.pub (Base64 32 байта)',
+  'pages.webClientSettings.servers.keyChangedNotice':
+    'Локальное обнаружение нашло другой ключ ({discovered}), отличный от принятого ({current}). Принятый ключ сохраняется до явного подтверждения.',
+  'pages.webClientSettings.servers.adoptDiscoveredKey':
+    'Принять найденный ключ',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Должен начинаться с ws:// или wss://',

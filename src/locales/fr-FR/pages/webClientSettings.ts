@@ -130,7 +130,7 @@ export default {
   'pages.webClientSettings.topo.p2pRailFallback':
     'Appareil indisponible ou < 1.5.0 · Repli sur relais hbbr',
   'pages.webClientSettings.topo.p2pRailPlanned':
-    'WebRTC P2P direct (Plan Phase 3 · Relais contrôlé actif)',
+    'WebRTC P2P direct (Plan Phase 3)',
   'pages.webClientSettings.topo.p2pRailPending':
     'WebRTC P2P activé · Test de signalisation en attente',
   'pages.webClientSettings.topo.p2pRailBlockedSignal':
@@ -220,6 +220,10 @@ export default {
   'pages.webClientSettings.servers.keyPasteNeeded': 'Saisie requise',
   'pages.webClientSettings.servers.keyPlaceholder':
     'Collez id_ed25519.pub (Base64 32 octets)',
+  'pages.webClientSettings.servers.keyChangedNotice':
+    'La détection locale a trouvé une clé différente ({discovered}) de celle acceptée ({current}). La clé acceptée est conservée jusqu’à confirmation explicite.',
+  'pages.webClientSettings.servers.adoptDiscoveredKey':
+    'Adopter la clé détectée',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Doit commencer par ws:// ou wss://',
