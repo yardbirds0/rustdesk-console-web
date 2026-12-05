@@ -1,0 +1,286 @@
+import type { useIntl } from '@umijs/max';
+import type { EvaluatedDeviceReadiness, NodeTone } from './helpers';
+import type { TopologyNodeStatuses } from './types';
+
+type IntlShape = ReturnType<typeof useIntl>;
+
+export interface NodeBox {
+  l: number;
+  r: number;
+  t: number;
+  b: number;
+  cx: number;
+  cy: number;
+}
+
+export interface WirePathDef {
+  id: string;
+  d: string;
+  color: string;
+  styleKind: 'flowing' | 'flowingFast' | 'probing' | 'dashed';
+  marker: string;
+  packet: boolean;
+  dur: string;
+}
+
+export interface WireChipDef {
+  id: string;
+  x: number;
+  y: number;
+  label: string;
+  tone: 'ok' | 'error' | 'warn' | 'primary' | 'idle';
+  jump: string;
+  focus?: string;
+}
+
+export interface TopologyGeom {
+  width: number;
+  height: number;
+  paths: WirePathDef[];
+  chips: WireChipDef[];
+}
+
+export const ARROW_MARKERS: ReadonlyArray<{ id: string; fill: string }> = [
+  { id: 'r-arr-ok', fill: 'var(--wcs-success)' },
+  { id: 'r-arr-error', fill: 'var(--wcs-error)' },
+  { id: 'r-arr-warn', fill: 'var(--wcs-warning)' },
+  { id: 'r-arr-idle', fill: 'var(--wcs-muted)' },
+  { id: 'w-arr-primary', fill: 'var(--wcs-primary)' },
+  { id: 'w-arr-purple', fill: 'var(--wcs-purple)' },
+  { id: 'w-arr-warn', fill: 'var(--wcs-warning)' },
+  { id: 'w-arr-idle', fill: 'var(--wcs-muted)' },
+];
+
+function strokeForTone(tone: NodeTone | 'primary'): string {
+  if (tone === 'ok') return 'var(--wcs-success)';
+  if (tone === 'error') return 'var(--wcs-error)';
+  if (tone === 'warn' || tone === 'probing') return 'var(--wcs-warning)';
+  if (tone === 'primary') return 'var(--wcs-primary)';
+  return 'var(--wcs-muted)';
+}
+
+function markerForTone(prefix: 'r' | 'w', tone: NodeTone | 'primary'): string {
+  if (tone === 'ok') return `${prefix}-arr-ok`;
+  if (tone === 'error') return `${prefix}-arr-error`;
+  if (tone === 'warn' || tone === 'probing') return `${prefix}-arr-warn`;
+  if (tone === 'primary') return `${prefix}-arr-primary`;
+  return `${prefix}-arr-idle`;
+}
+
+function styleKindForTone(tone: NodeTone): WirePathDef['styleKind'] {
+  if (tone === 'ok') return 'flowing';
+  if (tone === 'probing') return 'probing';
+  return 'dashed';
+}
+
+export function computeRelayTopologyGeom(
+  getBox: (key: string) => NodeBox | null,
+  statuses: TopologyNodeStatuses,
+  deviceEval: EvaluatedDeviceReadiness,
+): { paths: WirePathDef[]; chips: WireChipDef[] } | null {
+  const nB = getBox('r-browser');
+  const nC = getBox('r-console');
+  const nS = getBox('r-hbbs');
+  const nR = getBox('r-hbbr');
+  const nP = getBox('r-peer');
+  if (!nB || !nC || !nS || !nR || !nP) return null;
+
+  const cMidX = (nC.r + nS.l) / 2;
+  const pMidX = (nS.r + nP.l) / 2;
+  const peerLink: NodeTone =
+    deviceEval.hasDevice && !deviceEval.allReady
+      ? 'error'
+      : statuses.hbbsNode === 'ok' && statuses.hbbr === 'ok'
+        ? 'ok'
+        : 'idle';
+
+  const paths: WirePathDef[] = [
+    {
+      id: 'bc',
+      d: `M ${nB.r + 3} ${nB.cy} L ${nC.l - 5} ${nC.cy}`,
+      color: strokeForTone(statuses.gateway),
+      styleKind: styleKindForTone(statuses.gateway),
+      marker: markerForTone('r', statuses.gateway),
+      packet: statuses.gateway === 'ok',
+      dur: '1.4s',
+    },
+    {
+      id: 'cs',
+      d: `M ${nC.r + 3} ${nC.cy - 8} C ${cMidX} ${nC.cy - 8}, ${cMidX} ${nS.cy}, ${nS.l - 5} ${nS.cy}`,
+      color: strokeForTone(statuses.hbbsEdge),
+      styleKind: styleKindForTone(statuses.hbbsEdge),
+      marker: markerForTone('r', statuses.hbbsEdge),
+      packet: statuses.hbbsEdge === 'ok',
+      dur: '1.6s',
+    },
+    {
+      id: 'cr',
+      d: `M ${nC.r + 3} ${nC.cy + 8} C ${cMidX} ${nC.cy + 8}, ${cMidX} ${nR.cy}, ${nR.l - 5} ${nR.cy}`,
+      color: strokeForTone(statuses.hbbr),
+      styleKind: styleKindForTone(statuses.hbbr),
+      marker: markerForTone('r', statuses.hbbr),
+      packet: statuses.hbbr === 'ok',
+      dur: '1.6s',
+    },
+    {
+      id: 'sp',
+      d: `M ${nS.r + 3} ${nS.cy} C ${pMidX} ${nS.cy}, ${pMidX} ${nP.cy - 8}, ${nP.l - 5} ${nP.cy - 8}`,
+      color: strokeForTone(peerLink),
+      styleKind: styleKindForTone(peerLink),
+      marker: markerForTone('r', peerLink),
+      packet: peerLink === 'ok',
+      dur: '1.7s',
+    },
+    {
+      id: 'rp',
+      d: `M ${nR.r + 3} ${nR.cy} C ${pMidX} ${nR.cy}, ${pMidX} ${nP.cy + 8}, ${nP.l - 5} ${nP.cy + 8}`,
+      color: strokeForTone(peerLink),
+      styleKind: styleKindForTone(peerLink),
+      marker: markerForTone('r', peerLink),
+      packet: peerLink === 'ok',
+      dur: '1.7s',
+    },
+  ];
+
+  const chips: WireChipDef[] = [
+    {
+      id: 'chip-bc',
+      x: (nB.r + nC.l) / 2,
+      y: nB.cy - 18,
+      label: statuses.gatewayChip,
+      tone: statuses.gateway === 'probing' ? 'warn' : statuses.gateway,
+      jump: 'grp-proxy',
+    },
+    {
+      id: 'chip-cs',
+      x: cMidX,
+      y: (nC.cy - 8 + nS.cy) / 2 - 14,
+      label: statuses.hbbsChip,
+      tone: statuses.hbbsEdge === 'probing' ? 'warn' : statuses.hbbsEdge,
+      jump: 'grp-servers',
+      focus: 'fIdServerUrl',
+    },
+    {
+      id: 'chip-cr',
+      x: cMidX,
+      y: (nC.cy + 8 + nR.cy) / 2 + 15,
+      label: statuses.hbbrChip,
+      tone: statuses.hbbr === 'probing' ? 'warn' : statuses.hbbr,
+      jump: 'grp-servers',
+      focus: 'fRelayServerUrl',
+    },
+  ];
+
+  return { paths, chips };
+}
+
+export function computeWebRtcTopologyGeom(
+  getBox: (key: string) => NodeBox | null,
+  deviceEval: EvaluatedDeviceReadiness,
+  intl: IntlShape,
+): { paths: WirePathDef[]; chips: WireChipDef[] } | null {
+  const nB = getBox('w-browser');
+  const nC = getBox('w-console');
+  const nS = getBox('w-hbbs');
+  const nI = getBox('w-ice');
+  const nP = getBox('w-peer');
+  if (!nB || !nC || !nS || !nI || !nP) return null;
+
+  const cMidX = (nC.r + nS.l) / 2;
+  const pMidX = (nS.r + nP.l) / 2;
+  const railY = Math.max(nI.b, nB.b, nP.b) + 26;
+  const rad = 14;
+  const canP2P =
+    !deviceEval.hasDevice || (deviceEval.webrtcCapable && deviceEval.allReady);
+
+  const paths: WirePathDef[] = [
+    {
+      id: 'w-bc',
+      d: `M ${nB.r + 3} ${nB.cy} L ${nC.l - 5} ${nC.cy}`,
+      color: 'var(--wcs-muted)',
+      styleKind: 'dashed',
+      marker: 'w-arr-idle',
+      packet: false,
+      dur: '1.6s',
+    },
+    {
+      id: 'w-cs',
+      d: `M ${nC.r + 3} ${nC.cy - 6} C ${cMidX} ${nC.cy - 6}, ${cMidX} ${nS.cy}, ${nS.l - 5} ${nS.cy}`,
+      color: 'var(--wcs-muted)',
+      styleKind: 'dashed',
+      marker: 'w-arr-idle',
+      packet: false,
+      dur: '1.6s',
+    },
+    {
+      id: 'w-sp',
+      d: `M ${nS.r + 3} ${nS.cy} C ${pMidX} ${nS.cy}, ${pMidX} ${nP.cy - 6}, ${nP.l - 5} ${nP.cy - 6}`,
+      color: 'var(--wcs-muted)',
+      styleKind: 'dashed',
+      marker: 'w-arr-idle',
+      packet: false,
+      dur: '1.6s',
+    },
+    {
+      id: 'w-ci',
+      d: `M ${nC.r + 3} ${nC.cy + 10} C ${cMidX} ${nC.cy + 10}, ${cMidX} ${nI.cy}, ${nI.l - 5} ${nI.cy}`,
+      color: 'var(--wcs-purple)',
+      styleKind: 'dashed',
+      marker: 'w-arr-purple',
+      packet: false,
+      dur: '1.6s',
+    },
+    {
+      id: 'w-ip',
+      d: `M ${nI.r + 3} ${nI.cy} C ${pMidX} ${nI.cy}, ${pMidX} ${nP.cy + 10}, ${nP.l - 5} ${nP.cy + 10}`,
+      color: 'var(--wcs-purple)',
+      styleKind: 'dashed',
+      marker: 'w-arr-purple',
+      packet: false,
+      dur: '1.6s',
+    },
+    {
+      id: 'w-p2p',
+      d: `M ${nB.cx} ${nB.b + 4} L ${nB.cx} ${railY - rad} Q ${nB.cx} ${railY} ${nB.cx + rad} ${railY} L ${nP.cx - rad} ${railY} Q ${nP.cx} ${railY} ${nP.cx} ${railY - rad} L ${nP.cx} ${nP.b + 6}`,
+      color: canP2P ? 'var(--wcs-primary)' : 'var(--wcs-warning)',
+      styleKind: canP2P ? 'flowingFast' : 'dashed',
+      marker: canP2P ? 'w-arr-primary' : 'w-arr-warn',
+      packet: canP2P,
+      dur: '2.2s',
+    },
+  ];
+
+  const chips: WireChipDef[] = [
+    {
+      id: 'w-sig',
+      x: (nB.r + nC.l) / 2,
+      y: nB.cy - 17,
+      label: intl.formatMessage({
+        id: 'pages.webClientSettings.topo.signaling',
+        defaultMessage: 'Signaling',
+      }),
+      tone: 'idle',
+      jump: 'grp-rtc-policy',
+    },
+    {
+      id: 'w-rail-chip',
+      x: (nB.cx + nP.cx) / 2,
+      y: railY,
+      label: canP2P
+        ? intl.formatMessage({
+            id: 'pages.webClientSettings.topo.p2pRail',
+            defaultMessage:
+              'WebRTC P2P DataChannel · Auto-fallback to hbbr after 2.5s',
+          })
+        : intl.formatMessage({
+            id: 'pages.webClientSettings.topo.p2pRailFallback',
+            defaultMessage:
+              'Selected device unavailable or < 1.5.0 · Falls back to hbbr relay',
+          }),
+      tone: canP2P ? 'primary' : 'warn',
+      jump: 'grp-rtc-req',
+    },
+  ];
+
+  return { paths, chips };
+}

@@ -89,6 +89,7 @@ export { getSMTPConfig, updateSMTPConfig, testSMTPConfig } from './smtp';
 export {
   getWebClientSettings,
   updateWebClientSettings,
+  probeWebClientSettings,
 } from './webClientSettings';
 export {
   getServerManagementSettings,

@@ -185,15 +185,11 @@ export class RememberedCredentials {
       account && account.length <= 256
         ? JSON.stringify([
             account,
-            profile.idServerUrl,
-            profile.relayServerUrl,
             profile.serverPublicKey,
             normalizeTargetId(targetId),
           ])
         : undefined;
     this.target = JSON.stringify([
-      profile.idServerUrl,
-      profile.relayServerUrl,
       profile.serverPublicKey,
       normalizeTargetId(targetId),
     ]);
@@ -231,12 +227,7 @@ export class RememberedCredentials {
       binding.salt.length > 0 &&
       binding.salt.length <= 4096 &&
       this.target ===
-        JSON.stringify([
-          binding.profile.idServerUrl,
-          binding.profile.relayServerUrl,
-          binding.profile.serverPublicKey,
-          binding.targetId,
-        ])
+        JSON.stringify([binding.profile.serverPublicKey, binding.targetId])
     );
   }
   async load(binding: CredentialBinding) {
