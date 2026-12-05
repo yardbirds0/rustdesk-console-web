@@ -73,7 +73,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': '阶段 3 规划',
 
   // Topology canvas
-  'pages.webClientSettings.topo.tip': '点击节点或连线定位对应配置',
+  'pages.webClientSettings.topo.tip': '点击节点或状态标签定位对应配置',
   'pages.webClientSettings.topo.observeDevice': '观察设备',
   'pages.webClientSettings.topo.noDeviceSelected': '仅看全局链路',
   'pages.webClientSettings.topo.lastChecked': '最近探测 {time}',
@@ -227,6 +227,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Console 心跳',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'hbbs 注册',
   'pages.webClientSettings.deviceCheck.authorized': '有权控制',
+  'pages.webClientSettings.deviceCheck.unverified': '待探测核验',
   'pages.webClientSettings.deviceCheck.noConnectPerm': '无远控权限',
   'pages.webClientSettings.deviceCheck.noDeviceScope': '无此设备权限',
   'pages.webClientSettings.deviceCheck.statusActive': '已激活',
@@ -251,7 +252,7 @@ export default {
   'pages.webClientSettings.rtc.iceField': 'ICE 服务器列表（选填）',
   'pages.webClientSettings.rtc.stage3Persist': '阶段 3 全站持久化',
   'pages.webClientSettings.rtc.icePlaceholder':
-    '留空默认用 Cloudflare / Google 公共 STUN，可追加 turn:turn.example.com:3478',
+    '留空默认用内置公共 STUN；填写后会替换默认列表（如需保留 STUN 请一并填写，例如 turn:turn.example.com:3478）',
   'pages.webClientSettings.rtc.deviceTitle': '当前观察设备检测',
   'pages.webClientSettings.rtc.deviceDesc': '检查目标设备版本是否支持直连。',
   'pages.webClientSettings.rtc.versionReq': '客户端版本要求',
@@ -312,7 +313,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     '需要 RustDesk 1.5.0+ 被控端与支持 WebRTC 信令的 hbbs，旧版自动走受控中继。',
   'pages.webClientSettings.help.rtcReq.line2':
-    'P2P 建立后画面不再经过 Console 网关；如需强制全流量中继或随时服务端踢线，关闭开关即可。',
+    '阶段 3 开启 P2P 后画面将绕过 Console 网关；当前版本固定使用受控中继，全站 WebRTC 策略开关将在阶段 3 提供。',
   'pages.webClientSettings.originMaxReached':
     '最多只能配置 {max} 个允许的来源。',
   'pages.webClientSettings.origin.tagInvalid': '格式无效',

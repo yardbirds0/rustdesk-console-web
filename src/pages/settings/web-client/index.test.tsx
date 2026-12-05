@@ -417,4 +417,76 @@ describe('WebClientSettings page', () => {
     expect(view.queryByText('http://192.168.1.5:21114')).toBeNull();
     expect(view.getByText('https://console.example.com')).toBeTruthy();
   });
+
+  test('does not overwrite a differently pinned server public key during automatic local discovery', async () => {
+    const OTHER_KEY = Buffer.alloc(32, 9).toString('base64');
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings.mockResolvedValue({
+      checkedAt: '2026-12-04T08:00:00.000Z',
+      origin: {
+        status: 'ok',
+        effectiveOrigins: ['https://console.example.com'],
+        inherited: false,
+        siteFrontendOrigin: 'https://console.example.com',
+      },
+      publicKey: { status: 'ok' },
+      idServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbs:21118',
+        latencyMs: 2,
+      },
+      relayServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbr:21119',
+        latencyMs: 3,
+      },
+      gatewayProbe: null,
+      localServer: {
+        available: true,
+        source: 'docker',
+        idServerUrl: 'ws://hbbs:21118',
+        relayServerUrl: 'ws://hbbr:21119',
+        idLatencyMs: 2,
+        relayLatencyMs: 3,
+        publicKeyReadable: true,
+        serverPublicKey: OTHER_KEY,
+      },
+    });
+    mockUpdateSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+
+    const view = render(React.createElement(WebClientSettingsPage));
+    await waitFor(() => {
+      const keyInput = view.container.querySelector(
+        '#fServerPublicKey',
+      ) as HTMLInputElement;
+      expect(keyInput?.value).toBe(MASKED_KEY);
+    });
+    // Must stay in External mode and preserve VALID_KEY rather than adopting OTHER_KEY
+    fireEvent.click(view.getByText('Save'));
+    await waitFor(() => {
+      expect(mockUpdateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ serverPublicKey: VALID_KEY }),
+      );
+    });
+  });
 });

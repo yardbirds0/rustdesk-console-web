@@ -1,6 +1,14 @@
 import { useIntl, useModel } from '@umijs/max';
 import { message as messageApi } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import createAccess from '@/access';
 import {
   type GatewayProbeResult,
@@ -82,7 +90,7 @@ export function useWebClientSettings() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   const [siteFrontendOrigin, setSiteFrontendOrigin] = useState<string>('');
-  const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
+  const [draft, setDraftState] = useState<FormDraft>(EMPTY_DRAFT);
   const [iceServersText, setIceServersText] = useState<string>(() =>
     loadIceServersText(),
   );
@@ -95,6 +103,7 @@ export function useWebClientSettings() {
   const [editingKey, setEditingKey] = useState(false);
   const [keyDraftInput, setKeyDraftInput] = useState('');
   const [nginxOpen, setNginxOpen] = useState(false);
+  const [probeFailed, setProbeFailed] = useState(false);
 
   const [devices, setDevices] = useState<API.DeviceItem[]>([]);
   const [selectedDeviceUuid, setSelectedDeviceUuid] = useState<
@@ -113,6 +122,17 @@ export function useWebClientSettings() {
   const mountedRef = useRef(true);
   const probeSeqRef = useRef(0);
   const originsTouchedRef = useRef(false);
+  const draftVersionRef = useRef(0);
+  const baselineDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
+  const selectedDeviceUuidRef = useRef<string | undefined>(undefined);
+
+  const setDraft = useCallback<Dispatch<SetStateAction<FormDraft>>>(
+    (updater) => {
+      draftVersionRef.current += 1;
+      setDraftState(updater);
+    },
+    [],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -131,6 +151,7 @@ export function useWebClientSettings() {
       autoAdoptLocal?: boolean;
       applyInitialOriginsOn404?: boolean;
       userInitiated?: boolean;
+      notifyOnError?: boolean;
     }) => {
       const seq = ++probeSeqRef.current;
       const activeDraft = options?.targetDraft ?? draft;
@@ -149,6 +170,7 @@ export function useWebClientSettings() {
         });
         if (!mountedRef.current || seq !== probeSeqRef.current) return;
 
+        setProbeFailed(false);
         setProbeResult(res);
         const discoveredSiteOrigin = res.origin.siteFrontendOrigin || '';
         if (discoveredSiteOrigin) {
@@ -162,7 +184,19 @@ export function useWebClientSettings() {
             discoveredSiteOrigin,
             browserOrigin,
           );
-          setDraft((prev) => {
+          const rebasedBaseline: FormDraft = {
+            ...baselineDraftRef.current,
+            customOrigins: resolvedInitialOrigins,
+          };
+          baselineDraftRef.current = rebasedBaseline;
+          setSavedSnapshot(
+            buildPersistedSignature(
+              rebasedBaseline,
+              res.localServer ?? activeLocal,
+              iceServersText,
+            ),
+          );
+          setDraftState((prev) => {
             if (originsTouchedRef.current) return prev;
             if (
               prev.customOrigins.length === resolvedInitialOrigins.length &&
@@ -172,15 +206,7 @@ export function useWebClientSettings() {
             ) {
               return prev;
             }
-            const next = { ...prev, customOrigins: resolvedInitialOrigins };
-            setSavedSnapshot(
-              buildPersistedSignature(
-                next,
-                res.localServer ?? activeLocal,
-                iceServersText,
-              ),
-            );
-            return next;
+            return { ...prev, customOrigins: resolvedInitialOrigins };
           });
         }
 
@@ -188,12 +214,18 @@ export function useWebClientSettings() {
           const detected = res.localServer;
           setLocalServer(detected);
           if (options?.autoAdoptLocal && detected.available) {
-            const matchesLocal =
-              (!activeDraft.idServerUrl && !activeDraft.relayServerUrl) ||
-              (activeDraft.idServerUrl.trim() === detected.idServerUrl &&
-                activeDraft.relayServerUrl.trim() === detected.relayServerUrl);
+            const hasEmptyServers =
+              !activeDraft.idServerUrl && !activeDraft.relayServerUrl;
+            const urlsMatch =
+              activeDraft.idServerUrl.trim() === detected.idServerUrl &&
+              activeDraft.relayServerUrl.trim() === detected.relayServerUrl;
+            const keyAgrees =
+              !activeDraft.serverPublicKey.trim() ||
+              !detected.serverPublicKey ||
+              activeDraft.serverPublicKey.trim() === detected.serverPublicKey;
+            const matchesLocal = hasEmptyServers || (urlsMatch && keyAgrees);
             if (matchesLocal) {
-              setDraft((prev) => {
+              setDraftState((prev) => {
                 const serversUntouched =
                   prev.idServerUrl === activeDraft.idServerUrl &&
                   prev.relayServerUrl === activeDraft.relayServerUrl &&
@@ -211,8 +243,7 @@ export function useWebClientSettings() {
                 };
               });
               if (
-                !activeDraft.idServerUrl &&
-                !activeDraft.relayServerUrl &&
+                hasEmptyServers &&
                 detected.idLatencyMs !== null &&
                 detected.relayLatencyMs !== null
               ) {
@@ -232,9 +263,10 @@ export function useWebClientSettings() {
                           url: detected.relayServerUrl,
                           latencyMs: detected.relayLatencyMs,
                         },
-                        publicKey: detected.publicKeyReadable
-                          ? { status: 'ok' }
-                          : prev.publicKey,
+                        publicKey:
+                          detected.publicKeyReadable && detected.serverPublicKey
+                            ? { status: 'ok' }
+                            : prev.publicKey,
                       }
                     : prev,
                 );
@@ -254,18 +286,18 @@ export function useWebClientSettings() {
           setGatewayProbe(undefined);
         }
       } catch {
-        if (
-          mountedRef.current &&
-          seq === probeSeqRef.current &&
-          options?.userInitiated
-        ) {
-          messageApi.error(
-            intl.formatMessage({
-              id: 'pages.webClientSettings.probeFailed',
-              defaultMessage:
-                'Connectivity probe request failed. Check network or Console service status.',
-            }),
-          );
+        if (mountedRef.current && seq === probeSeqRef.current) {
+          setProbeFailed(true);
+          setGatewayProbe(undefined);
+          if (options?.userInitiated || options?.notifyOnError) {
+            messageApi.error(
+              intl.formatMessage({
+                id: 'pages.webClientSettings.probeFailed',
+                defaultMessage:
+                  'Connectivity probe request failed. Check network or Console service status.',
+              }),
+            );
+          }
         }
       } finally {
         if (mountedRef.current && seq === probeSeqRef.current) {
@@ -309,11 +341,13 @@ export function useWebClientSettings() {
       });
       setDevices(sortedDevices);
       const firstDeviceUuid = sortedDevices[0]?.guid;
-      setSelectedDeviceUuid((prev) =>
-        prev && sortedDevices.some((d) => d.guid === prev)
-          ? prev
-          : firstDeviceUuid,
-      );
+      const nextSelectedUuid =
+        selectedDeviceUuidRef.current &&
+        sortedDevices.some((d) => d.guid === selectedDeviceUuidRef.current)
+          ? selectedDeviceUuidRef.current
+          : firstDeviceUuid;
+      selectedDeviceUuidRef.current = nextSelectedUuid;
+      setSelectedDeviceUuid(nextSelectedUuid);
 
       const loadedIceText = loadIceServersText();
       setIceServersText(loadedIceText);
@@ -347,7 +381,8 @@ export function useWebClientSettings() {
       }
 
       setSiteFrontendOrigin(initialSiteOrigin);
-      setDraft(initialDraft);
+      baselineDraftRef.current = initialDraft;
+      setDraftState(initialDraft);
       setSavedSnapshot(
         buildPersistedSignature(initialDraft, undefined, loadedIceText),
       );
@@ -357,7 +392,7 @@ export function useWebClientSettings() {
       void runProbe({
         targetDraft: initialDraft,
         discoverLocal: true,
-        deviceUuid: firstDeviceUuid,
+        deviceUuid: nextSelectedUuid,
         autoAdoptLocal: !configExists || Boolean(initialDraft.idServerUrl),
         applyInitialOriginsOn404: !configExists,
       });
@@ -373,6 +408,7 @@ export function useWebClientSettings() {
   }, [loadAll]);
 
   const handleSelectDevice = (uuid: string | undefined) => {
+    selectedDeviceUuidRef.current = uuid;
     setSelectedDeviceUuid(uuid);
     void runProbe({ discoverLocal: false, deviceUuid: uuid });
   };
@@ -512,6 +548,7 @@ export function useWebClientSettings() {
       }
     }
 
+    const saveStartVersion = draftVersionRef.current;
     setSaving(true);
     try {
       const updated = await updateWebClientSettings({
@@ -533,12 +570,15 @@ export function useWebClientSettings() {
         relayServerUrl: updated.relayServerUrl || eff.relayServerUrl.trim(),
         serverPublicKey: updated.serverPublicKey || eff.serverPublicKey.trim(),
       };
-      setDraft(nextDraft);
+      baselineDraftRef.current = nextDraft;
       setSavedSnapshot(
         buildPersistedSignature(nextDraft, localServer, nextIceText),
       );
-      setEditingKey(false);
-      setKeyDraftInput('');
+      if (draftVersionRef.current === saveStartVersion) {
+        setDraftState(nextDraft);
+        setEditingKey(false);
+        setKeyDraftInput('');
+      }
       messageApi.success(
         intl.formatMessage({
           id: 'pages.webClientSettings.saveSuccess',
@@ -548,7 +588,8 @@ export function useWebClientSettings() {
       void runProbe({
         targetDraft: nextDraft,
         discoverLocal: true,
-        deviceUuid: selectedDeviceUuid,
+        deviceUuid: selectedDeviceUuidRef.current,
+        notifyOnError: true,
       });
     } catch (error: unknown) {
       const issues = (
@@ -612,6 +653,7 @@ export function useWebClientSettings() {
         browserOrigin,
         secureContext,
         probing,
+        probeFailed,
         probeResult,
         gatewayProbe,
         deviceEval,
@@ -623,6 +665,7 @@ export function useWebClientSettings() {
       browserOrigin,
       secureContext,
       probing,
+      probeFailed,
       probeResult,
       gatewayProbe,
       deviceEval,
@@ -637,7 +680,9 @@ export function useWebClientSettings() {
   const isDirty = currentSignature !== savedSnapshot;
   const isLocalMode =
     draft.serverMode === 'local' && Boolean(localServer?.available);
-  const keyLocked = isLocalMode && Boolean(localServer?.publicKeyReadable);
+  const keyLocked =
+    isLocalMode &&
+    Boolean(localServer?.publicKeyReadable && localServer?.serverPublicKey);
   const viewerDisplayName =
     initialState?.currentUser?.display_name ||
     initialState?.currentUser?.name ||

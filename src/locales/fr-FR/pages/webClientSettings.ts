@@ -91,7 +91,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': 'Étape 3',
 
   'pages.webClientSettings.topo.tip':
-    'Cliquez sur un nœud ou un lien pour accéder au réglage correspondant',
+    'Cliquez sur un nœud ou un badge d’état pour accéder au réglage correspondant',
   'pages.webClientSettings.topo.observeDevice': 'Appareil observé',
   'pages.webClientSettings.topo.noDeviceSelected': 'Route globale uniquement',
   'pages.webClientSettings.topo.lastChecked': 'Dernier test {time}',
@@ -245,6 +245,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Signal Console',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'Registre hbbs',
   'pages.webClientSettings.deviceCheck.authorized': 'Autorisé',
+  'pages.webClientSettings.deviceCheck.unverified': 'En attente de test',
   'pages.webClientSettings.deviceCheck.noConnectPerm': 'Sans droit Web',
   'pages.webClientSettings.deviceCheck.noDeviceScope': 'Hors périmètre',
   'pages.webClientSettings.deviceCheck.statusActive': 'Actif',
@@ -272,7 +273,7 @@ export default {
   'pages.webClientSettings.rtc.stage3Persist':
     'Persistance globale à l’étape 3',
   'pages.webClientSettings.rtc.icePlaceholder':
-    'STUN public Cloudflare / Google par défaut ; ajoutez turn:turn.example.com:3478 si besoin',
+    'Vide par défaut : STUN public intégré ; une liste personnalisée remplace les valeurs par défaut (incluez STUN avec turn:turn.example.com:3478)',
   'pages.webClientSettings.rtc.deviceTitle':
     'Vérification de l’appareil observé',
   'pages.webClientSettings.rtc.deviceDesc':
@@ -338,7 +339,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     'Nécessite des clients RustDesk 1.5.0+ et un hbbs compatible ; les anciens clients restent en relais contrôlé.',
   'pages.webClientSettings.help.rtcReq.line2':
-    'Le flux P2P contourne Console une fois établi ; désactivez WebRTC pour imposer le relais complet.',
+    'Une fois le P2P activé à l’étape 3, le flux contournera Console ; cette version utilise uniquement le relais contrôlé.',
   'pages.webClientSettings.originMaxReached':
     'Vous pouvez configurer au maximum {max} origines autorisées.',
   'pages.webClientSettings.origin.tagInvalid': 'Invalide',

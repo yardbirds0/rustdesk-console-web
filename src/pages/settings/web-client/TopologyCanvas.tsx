@@ -121,9 +121,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   }, [activeTab, statuses, deviceEval, intl]);
 
   const measureRef = useRef(measure);
-  measureRef.current = measure;
 
   useLayoutEffect(() => {
+    measureRef.current = measure;
     measure();
   }, [measure]);
 
@@ -149,7 +149,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             {intl.formatMessage({
               id: 'pages.webClientSettings.topo.tip',
               defaultMessage:
-                'Click any node or wire to jump to its configuration below',
+                'Click any node or status chip to jump to its configuration below',
             })}
           </span>
         </span>

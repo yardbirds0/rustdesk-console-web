@@ -88,7 +88,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': 'Fase 3',
 
   'pages.webClientSettings.topo.tip':
-    'Clique em qualquer nó ou linha para ir à configuração correspondente',
+    'Clique em qualquer nó ou selo de status para ir à configuração correspondente',
   'pages.webClientSettings.topo.observeDevice': 'Observar Dispositivo',
   'pages.webClientSettings.topo.noDeviceSelected': 'Apenas rota global',
   'pages.webClientSettings.topo.lastChecked': 'Último teste {time}',
@@ -241,6 +241,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Heartbeat Console',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'Registro hbbs',
   'pages.webClientSettings.deviceCheck.authorized': 'Autorizado',
+  'pages.webClientSettings.deviceCheck.unverified': 'Aguardando teste',
   'pages.webClientSettings.deviceCheck.noConnectPerm': 'Sem Permissão Web',
   'pages.webClientSettings.deviceCheck.noDeviceScope': 'Fora do Escopo',
   'pages.webClientSettings.deviceCheck.statusActive': 'Ativo',
@@ -267,7 +268,7 @@ export default {
   'pages.webClientSettings.rtc.iceField': 'Lista ICE (Opcional)',
   'pages.webClientSettings.rtc.stage3Persist': 'Persistência global na Fase 3',
   'pages.webClientSettings.rtc.icePlaceholder':
-    'Usa STUN público Cloudflare / Google por padrão; opcionalmente adicione turn:turn.example.com:3478',
+    'Em branco usa STUN público integrado; entradas personalizadas substituem o padrão (inclua STUN junto com turn:turn.example.com:3478)',
   'pages.webClientSettings.rtc.deviceTitle': 'Verificação do Dispositivo',
   'pages.webClientSettings.rtc.deviceDesc':
     'Verifica se a versão do dispositivo suporta WebRTC.',
@@ -330,7 +331,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     'Exige clientes RustDesk 1.5.0+ e hbbs compatível; versões antigas usam Relay Controlado.',
   'pages.webClientSettings.help.rtcReq.line2':
-    'Após estabelecer P2P, a mídia não passa pelo Console; desative WebRTC se exigir desconexão forçada pelo servidor.',
+    'Quando o P2P abrir na Fase 3, a mídia contornará o Console; esta versão usa apenas Relay Controlado.',
   'pages.webClientSettings.originMaxReached':
     'No máximo {max} origens permitidas podem ser configuradas.',
   'pages.webClientSettings.origin.tagInvalid': 'Inválido',

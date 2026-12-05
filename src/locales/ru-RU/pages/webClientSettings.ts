@@ -89,7 +89,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': 'Этап 3',
 
   'pages.webClientSettings.topo.tip':
-    'Нажмите на узел или линию, чтобы перейти к настройке ниже',
+    'Нажмите на узел или метку статуса, чтобы перейти к настройке ниже',
   'pages.webClientSettings.topo.observeDevice': 'Наблюдаемое устройство',
   'pages.webClientSettings.topo.noDeviceSelected': 'Только общий маршрут',
   'pages.webClientSettings.topo.lastChecked': 'Проверка {time}',
@@ -242,6 +242,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Пульс Console',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'Регистрация hbbs',
   'pages.webClientSettings.deviceCheck.authorized': 'Разрешено',
+  'pages.webClientSettings.deviceCheck.unverified': 'Ожидает проверки',
   'pages.webClientSettings.deviceCheck.noConnectPerm': 'Нет права веб-доступа',
   'pages.webClientSettings.deviceCheck.noDeviceScope': 'Вне группы доступа',
   'pages.webClientSettings.deviceCheck.statusActive': 'Активно',
@@ -268,7 +269,7 @@ export default {
   'pages.webClientSettings.rtc.iceField': 'Список ICE (необязательно)',
   'pages.webClientSettings.rtc.stage3Persist': 'Глобальное хранение на Этапе 3',
   'pages.webClientSettings.rtc.icePlaceholder':
-    'По умолчанию публичный STUN Cloudflare / Google; можно добавить turn:turn.example.com:3478',
+    'Если пусто, используется встроенный STUN; свой список заменяет значения по умолчанию (укажите STUN вместе с turn:turn.example.com:3478)',
   'pages.webClientSettings.rtc.deviceTitle': 'Проверка устройства',
   'pages.webClientSettings.rtc.deviceDesc':
     'Проверяет поддержку WebRTC версией клиента.',
@@ -331,7 +332,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     'Нужен RustDesk 1.5.0+ и совместимый hbbs; старые клиенты остаются на Relay.',
   'pages.webClientSettings.help.rtcReq.line2':
-    'После установки P2P трафик идёт мимо Console; отключите WebRTC при строгом контроле сессий.',
+    'На Этапе 3 трафик P2P пойдёт мимо Console; текущая версия использует только управляемый Relay.',
   'pages.webClientSettings.originMaxReached':
     'Можно указать не более {max} разрешённых источников.',
   'pages.webClientSettings.origin.tagInvalid': 'Некорректно',

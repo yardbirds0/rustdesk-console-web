@@ -112,7 +112,13 @@ export function buildInitialOrigins(
     const current = new URL(currentOrigin);
     if (current.protocol === 'http:' && isLoopbackHostname(current.hostname)) {
       const portSuffix = current.port ? `:${current.port}` : '';
-      return [`http://localhost${portSuffix}`, `http://127.0.0.1${portSuffix}`];
+      return Array.from(
+        new Set([
+          `http://localhost${portSuffix}`,
+          `http://127.0.0.1${portSuffix}`,
+          current.origin,
+        ]),
+      );
     }
   } catch {
     // ignore invalid browser origin
@@ -126,15 +132,23 @@ export function buildInitialOrigins(
  */
 export function getLoopbackPresetOrigins(currentOrigin: string): string[] {
   let portSuffix = ':21114';
+  let extraOrigin: string | null = null;
   try {
     const current = new URL(currentOrigin);
     if (current.protocol === 'http:' && isLoopbackHostname(current.hostname)) {
       portSuffix = current.port ? `:${current.port}` : '';
+      extraOrigin = current.origin;
     }
   } catch {
     // keep default :21114
   }
-  return [`http://localhost${portSuffix}`, `http://127.0.0.1${portSuffix}`];
+  return Array.from(
+    new Set([
+      `http://localhost${portSuffix}`,
+      `http://127.0.0.1${portSuffix}`,
+      ...(extraOrigin ? [extraOrigin] : []),
+    ]),
+  );
 }
 
 export function isValidWsUrl(raw: string | undefined): boolean {
@@ -242,7 +256,8 @@ export function evaluateTargetDevice(
     };
   }
 
-  const authorized = device ? device.authorized : viewerCanConnect;
+  const accessVerified = Boolean(device);
+  const authorized = device ? device.authorized : false;
   const status = device
     ? device.deviceStatus
     : fallbackItem?.status === 1
@@ -268,13 +283,21 @@ export function evaluateTargetDevice(
   const checks: DeviceCheckFactor[] = [
     {
       key: 'access',
-      ok: authorized,
-      tone: authorized ? 'ok' : 'error',
+      ok: accessVerified && authorized,
+      tone: !viewerCanConnect
+        ? 'error'
+        : !accessVerified
+          ? 'idle'
+          : authorized
+            ? 'ok'
+            : 'error',
       detailKey: !viewerCanConnect
         ? 'deviceCheck.noConnectPerm'
-        : authorized
-          ? 'deviceCheck.authorized'
-          : 'deviceCheck.noDeviceScope',
+        : !accessVerified
+          ? 'deviceCheck.unverified'
+          : authorized
+            ? 'deviceCheck.authorized'
+            : 'deviceCheck.noDeviceScope',
     },
     {
       key: 'status',
@@ -317,9 +340,13 @@ export function evaluateTargetDevice(
     },
   ];
 
-  const passed = checks.filter((c) => c.ok || c.tone === 'idle').length;
-  const allReady = checks.every((c) => c.ok || c.tone === 'idle');
-  const firstFail = checks.find((c) => !c.ok && c.tone === 'error');
+  const passed = checks.filter((c) => c.ok).length;
+  const allReady = checks.every(
+    (c) => c.ok || (c.key === 'hbbs' && c.tone === 'idle'),
+  );
+  const firstFail =
+    checks.find((c) => !c.ok && c.tone === 'error') ??
+    checks.find((c) => !c.ok && c.key !== 'hbbs');
 
   return {
     hasDevice: true,

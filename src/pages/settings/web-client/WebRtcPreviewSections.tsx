@@ -109,7 +109,7 @@ export const WebRtcPreviewSections: React.FC<WebRtcPreviewSectionsProps> = ({
             placeholder={intl.formatMessage({
               id: 'pages.webClientSettings.rtc.icePlaceholder',
               defaultMessage:
-                'Defaults to Cloudflare / Google public STUN; optionally append turn:turn.example.com:3478',
+                'Leave blank for built-in public STUN; custom entries replace defaults (include STUN alongside turn:turn.example.com:3478)',
             })}
           />
         </div>

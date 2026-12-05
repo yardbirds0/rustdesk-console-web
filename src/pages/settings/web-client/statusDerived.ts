@@ -112,6 +112,7 @@ export function deriveRouteState(params: {
   browserOrigin: string;
   secureContext: boolean;
   probing: boolean;
+  probeFailed?: boolean;
   probeResult: API.WebClientProbeResult | undefined;
   gatewayProbe: GatewayProbeResult | undefined;
   deviceEval: EvaluatedDeviceReadiness;
@@ -123,10 +124,13 @@ export function deriveRouteState(params: {
     browserOrigin,
     secureContext,
     probing,
+    probeFailed = false,
     probeResult,
     gatewayProbe,
     deviceEval,
   } = params;
+  const activeProbeResult = probeFailed ? undefined : probeResult;
+  const activeGatewayProbe = probeFailed ? undefined : gatewayProbe;
 
   const originRes = resolveEffectiveOrigins(
     draft.customOrigins,
@@ -155,8 +159,8 @@ export function deriveRouteState(params: {
   const idTrimmed = effServers.idServerUrl.trim();
   const idSyntaxOk = Boolean(idTrimmed) && isValidWsUrl(idTrimmed);
   const matchedIdProbe =
-    probeResult?.idServer && probeResult.idServer.url === idTrimmed
-      ? probeResult.idServer
+    activeProbeResult?.idServer && activeProbeResult.idServer.url === idTrimmed
+      ? activeProbeResult.idServer
       : undefined;
 
   const hbbsEdgeTone: NodeTone = probing
@@ -182,8 +186,9 @@ export function deriveRouteState(params: {
   const relayTrimmed = effServers.relayServerUrl.trim();
   const relaySyntaxOk = Boolean(relayTrimmed) && isValidWsUrl(relayTrimmed);
   const matchedRelayProbe =
-    probeResult?.relayServer && probeResult.relayServer.url === relayTrimmed
-      ? probeResult.relayServer
+    activeProbeResult?.relayServer &&
+    activeProbeResult.relayServer.url === relayTrimmed
+      ? activeProbeResult.relayServer
       : undefined;
 
   const hbbrTone: NodeTone = probing
@@ -203,11 +208,13 @@ export function deriveRouteState(params: {
     ? 'probing'
     : !secureContext
       ? 'error'
-      : gatewayProbe?.status === 'ok'
-        ? 'ok'
-        : gatewayProbe?.status === 'error'
-          ? 'error'
-          : 'idle';
+      : probeFailed
+        ? 'error'
+        : activeGatewayProbe?.status === 'ok'
+          ? 'ok'
+          : activeGatewayProbe?.status === 'error'
+            ? 'error'
+            : 'idle';
 
   const coreReady =
     browserTone === 'ok' &&
@@ -219,8 +226,10 @@ export function deriveRouteState(params: {
   const peerTone: NodeTone = probing
     ? 'probing'
     : deviceEval.hasDevice && !deviceEval.allReady
-      ? 'error'
-      : coreReady
+      ? deviceEval.checks.some((c) => c.tone === 'error')
+        ? 'error'
+        : 'idle'
+      : draft.enabled && coreReady
         ? 'ok'
         : 'idle';
 
@@ -396,7 +405,7 @@ export function buildTopologyStatuses(params: {
     peer: derived.peerTone,
     peerTitle: peerName,
     peerSub: !deviceEval.hasDevice
-      ? derived.coreReady
+      ? draftEnabled && derived.coreReady
         ? intl.formatMessage({
             id: 'pages.webClientSettings.topo.peerGlobalReady',
             defaultMessage: 'Route Ready',

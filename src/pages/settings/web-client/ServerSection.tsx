@@ -185,7 +185,7 @@ export const ServerSection: React.FC<ServerSectionProps> = ({
             </div>
             <div className={styles.modeCardSub}>
               {localServer?.available
-                ? localServer.publicKeyReadable
+                ? localServer.publicKeyReadable && localServer.serverPublicKey
                   ? intl.formatMessage({
                       id: 'pages.webClientSettings.servers.localSubAuto',
                       defaultMessage:

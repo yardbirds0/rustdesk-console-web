@@ -90,7 +90,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': 'Fase 3',
 
   'pages.webClientSettings.topo.tip':
-    'Haz clic en cualquier nodo o enlace para ir a su configuración',
+    'Haz clic en cualquier nodo o etiqueta de estado para ir a su configuración',
   'pages.webClientSettings.topo.observeDevice': 'Equipo observado',
   'pages.webClientSettings.topo.noDeviceSelected': 'Solo ruta global',
   'pages.webClientSettings.topo.lastChecked': 'Última prueba {time}',
@@ -244,6 +244,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Latido Console',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'Registro hbbs',
   'pages.webClientSettings.deviceCheck.authorized': 'Autorizado',
+  'pages.webClientSettings.deviceCheck.unverified': 'Pendiente de prueba',
   'pages.webClientSettings.deviceCheck.noConnectPerm': 'Sin permiso web',
   'pages.webClientSettings.deviceCheck.noDeviceScope': 'Fuera de alcance',
   'pages.webClientSettings.deviceCheck.statusActive': 'Activo',
@@ -270,7 +271,7 @@ export default {
   'pages.webClientSettings.rtc.iceField': 'Lista ICE (opcional)',
   'pages.webClientSettings.rtc.stage3Persist': 'Persistencia global en Fase 3',
   'pages.webClientSettings.rtc.icePlaceholder':
-    'STUN público Cloudflare / Google por defecto; añade turn:turn.example.com:3478 si es necesario',
+    'Vacío usa STUN público integrado; las entradas personalizadas reemplazan los valores predeterminados (incluye STUN junto a turn:turn.example.com:3478)',
   'pages.webClientSettings.rtc.deviceTitle': 'Comprobación del equipo',
   'pages.webClientSettings.rtc.deviceDesc':
     'Verifica si el equipo soporta WebRTC.',
@@ -334,7 +335,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     'Requiere RustDesk 1.5.0+ y hbbs compatible; versiones anteriores siguen en Retransmisión controlada.',
   'pages.webClientSettings.help.rtcReq.line2':
-    'Al establecer P2P, el flujo evita Console; desactiva WebRTC si necesitas desconexión forzada del servidor.',
+    'Cuando P2P esté disponible en la Fase 3, el flujo evitará Console; esta versión usa solo Retransmisión controlada.',
   'pages.webClientSettings.originMaxReached':
     'Se pueden configurar como máximo {max} orígenes permitidos.',
   'pages.webClientSettings.origin.tagInvalid': 'Inválido',

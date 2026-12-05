@@ -84,7 +84,7 @@ export default {
   'pages.webClientSettings.tab.plannedTag': 'Stage 3 Plan',
 
   'pages.webClientSettings.topo.tip':
-    'Click any node or wire to jump to its settings below',
+    'Click any node or status chip to jump to its settings below',
   'pages.webClientSettings.topo.observeDevice': 'Observe Device',
   'pages.webClientSettings.topo.noDeviceSelected': 'Global route only',
   'pages.webClientSettings.topo.lastChecked': 'Last probed {time}',
@@ -234,6 +234,7 @@ export default {
   'pages.webClientSettings.deviceCheck.label.heartbeat': 'Console Heartbeat',
   'pages.webClientSettings.deviceCheck.label.hbbs': 'hbbs Registry',
   'pages.webClientSettings.deviceCheck.authorized': 'Authorized',
+  'pages.webClientSettings.deviceCheck.unverified': 'Pending Probe',
   'pages.webClientSettings.deviceCheck.noConnectPerm': 'No Web Control Perm',
   'pages.webClientSettings.deviceCheck.noDeviceScope': 'Out of Scope',
   'pages.webClientSettings.deviceCheck.statusActive': 'Active',
@@ -261,7 +262,7 @@ export default {
   'pages.webClientSettings.rtc.stage3Persist':
     'Site-wide persistence in Stage 3',
   'pages.webClientSettings.rtc.icePlaceholder':
-    'Defaults to Cloudflare / Google public STUN; optionally append turn:turn.example.com:3478',
+    'Leave blank for built-in public STUN; custom entries replace defaults (include STUN alongside turn:turn.example.com:3478)',
   'pages.webClientSettings.rtc.deviceTitle': 'Observed Device Check',
   'pages.webClientSettings.rtc.deviceDesc':
     'Checks whether the observed device supports WebRTC.',
@@ -323,7 +324,7 @@ export default {
   'pages.webClientSettings.help.rtcReq.line1':
     'Requires RustDesk 1.5.0+ peers and a WebRTC-capable hbbs; older peers remain on Controlled Relay.',
   'pages.webClientSettings.help.rtcReq.line2':
-    'Once P2P opens, media bypasses Console. Disable WebRTC if strict server-side disconnect or full traffic relay is required.',
+    'Once P2P opens in Stage 3, media bypasses Console. This release uses Controlled Relay only; site-wide WebRTC policy controls arrive in Stage 3.',
   'pages.webClientSettings.originMaxReached':
     'At most {max} allowed origins can be configured.',
   'pages.webClientSettings.origin.tagInvalid': 'Invalid',

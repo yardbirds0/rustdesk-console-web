@@ -68,6 +68,18 @@ describe('web-client settings helpers', () => {
       'http://127.0.0.1',
     ]);
 
+    expect(buildInitialOrigins(false, '', '', 'http://[::1]:8080')).toEqual([
+      'http://localhost:8080',
+      'http://127.0.0.1:8080',
+      'http://[::1]:8080',
+    ]);
+
+    expect(getLoopbackPresetOrigins('http://dev.localhost:9000')).toEqual([
+      'http://localhost:9000',
+      'http://127.0.0.1:9000',
+      'http://dev.localhost:9000',
+    ]);
+
     expect(
       buildInitialOrigins(
         true,
@@ -153,5 +165,40 @@ describe('web-client settings helpers', () => {
     expect(blocked.passed).toBe(0);
     expect(blocked.firstBlockerKey).toBe('deviceCheck.noConnectPerm');
     expect(blocked.webrtcCapable).toBe(false);
+
+    // Unavailable hbbs stays non-blocking, but passed only counts confirmed ok checks (3/4).
+    const noHbbs = evaluateTargetDevice(
+      {
+        found: true,
+        uuid: 'u3',
+        id: '111222333',
+        authorized: true,
+        deviceStatus: 'ACTIVE',
+        consoleOnline: true,
+        lastOnline: new Date().toISOString(),
+        hbbsStatus: 'unavailable',
+        version: '1.5.0',
+        webrtcCapable: true,
+      },
+      undefined,
+      true,
+    );
+    expect(noHbbs.allReady).toBe(true);
+    expect(noHbbs.passed).toBe(3);
+
+    // Without a matching device probe, access remains unverified rather than assuming scope.
+    const unprobed = evaluateTargetDevice(
+      undefined,
+      {
+        guid: 'u4',
+        id: '444555666',
+        status: 1,
+        is_online: true,
+      } as API.DeviceItem,
+      true,
+    );
+    expect(unprobed.allReady).toBe(false);
+    expect(unprobed.passed).toBe(2);
+    expect(unprobed.firstBlockerKey).toBe('deviceCheck.unverified');
   });
 });

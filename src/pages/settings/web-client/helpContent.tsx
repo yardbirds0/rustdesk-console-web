@@ -186,7 +186,7 @@ export function getHelpContent(intl: IntlShape, helpKey: string): HelpContent {
           intl.formatMessage({
             id: 'pages.webClientSettings.help.rtcReq.line2',
             defaultMessage:
-              'Once a P2P DataChannel opens, media bypasses Console. Disable WebRTC if strict server-side disconnect or full traffic relay is required.',
+              'Once P2P opens in Stage 3, media bypasses Console. This release uses Controlled Relay only; site-wide WebRTC policy controls arrive in Stage 3.',
           }),
         ],
       };
