@@ -216,7 +216,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': 'Chave Inválida',
   'pages.webClientSettings.servers.keyPasteNeeded': 'Necessário Colar',
   'pages.webClientSettings.servers.keyPlaceholder':
-    'Cole id_ed25519.pub (Base64 32 bytes; oculta ao perder o foco)',
+    'Cole id_ed25519.pub (Base64 32 bytes)',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Deve começar com ws:// ou wss://',

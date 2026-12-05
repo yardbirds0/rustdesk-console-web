@@ -203,7 +203,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': '格式无效',
   'pages.webClientSettings.servers.keyPasteNeeded': '需手动补填',
   'pages.webClientSettings.servers.keyPlaceholder':
-    '粘贴 id_ed25519.pub（32 字节 Base64，失焦后自动前4后4隐私脱敏）',
+    '粘贴 id_ed25519.pub（32 字节 Base64）',
 
   // Probe errors
   'pages.webClientSettings.probeError.invalidUrl':

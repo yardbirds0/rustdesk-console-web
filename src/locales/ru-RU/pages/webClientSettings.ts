@@ -218,7 +218,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': 'Неверный ключ',
   'pages.webClientSettings.servers.keyPasteNeeded': 'Нужно вставить',
   'pages.webClientSettings.servers.keyPlaceholder':
-    'Вставьте id_ed25519.pub (Base64 32 байта; скрывается после ввода)',
+    'Вставьте id_ed25519.pub (Base64 32 байта)',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Должен начинаться с ws:// или wss://',

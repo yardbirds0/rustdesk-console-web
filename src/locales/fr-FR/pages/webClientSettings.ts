@@ -219,7 +219,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': 'Clé invalide',
   'pages.webClientSettings.servers.keyPasteNeeded': 'Saisie requise',
   'pages.webClientSettings.servers.keyPlaceholder':
-    'Collez id_ed25519.pub (Base64 32 octets, masquée automatiquement)',
+    'Collez id_ed25519.pub (Base64 32 octets)',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Doit commencer par ws:// ou wss://',

@@ -374,7 +374,7 @@ const WebClientSettings: React.FC = () => {
               <Alert
                 type="error"
                 showIcon
-                style={{ marginBottom: 16 }}
+                style={{ margin: '16px 24px 0' }}
                 title={intl.formatMessage({
                   id: 'pages.webClientSettings.loadFailed',
                   defaultMessage: 'Failed to load web client configuration',

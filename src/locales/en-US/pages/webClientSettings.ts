@@ -212,7 +212,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': 'Invalid Key',
   'pages.webClientSettings.servers.keyPasteNeeded': 'Paste Required',
   'pages.webClientSettings.servers.keyPlaceholder':
-    'Paste id_ed25519.pub (32-byte Base64; auto-masked on blur)',
+    'Paste id_ed25519.pub (32-byte Base64)',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Must start with ws:// or wss://',

@@ -219,7 +219,7 @@ export default {
   'pages.webClientSettings.servers.keyInvalidShort': 'Clave inválida',
   'pages.webClientSettings.servers.keyPasteNeeded': 'Pegar clave',
   'pages.webClientSettings.servers.keyPlaceholder':
-    'Pega id_ed25519.pub (Base64 de 32 bytes; se enmascara al salir)',
+    'Pega id_ed25519.pub (Base64 de 32 bytes)',
 
   'pages.webClientSettings.probeError.invalidUrl':
     'Debe empezar por ws:// o wss://',

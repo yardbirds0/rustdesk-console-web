@@ -397,8 +397,7 @@ export const ServerSection: React.FC<ServerSectionProps> = ({
             value={keyInputDisplayValue}
             placeholder={intl.formatMessage({
               id: 'pages.webClientSettings.servers.keyPlaceholder',
-              defaultMessage:
-                'Paste id_ed25519.pub (32-byte Base64, auto-trimmed & masked after blur)',
+              defaultMessage: 'Paste id_ed25519.pub (32-byte Base64)',
             })}
             onChange={(e) => onKeyChange(e.target.value)}
             onBlur={onKeyBlur}

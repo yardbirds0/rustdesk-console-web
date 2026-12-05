@@ -22,14 +22,22 @@
 .shell {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 248px);
-  min-height: 500px;
+  height: calc(100dvh - 178px);
+  min-height: 540px;
+  margin-top: -12px;
+  margin-bottom: -56px;
   overflow: hidden;
-  background: var(--wcs-bg);
+  background: var(--wcs-card);
   color: var(--wcs-fg);
   border: 1px solid var(--wcs-border);
   border-radius: 14px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--wcs-fg) 4%, transparent);
+
+  @media (max-width: 768px) {
+    height: auto;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
 }
 
 .pinnedHeader {
@@ -40,8 +48,7 @@
 }
 
 .actionBar {
-  max-width: 1040px;
-  margin: 0 auto;
+  width: 100%;
   padding: 8px 20px;
   display: flex;
   flex-wrap: wrap;
@@ -193,15 +200,13 @@
 }
 
 .tabBarInner {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 0 20px;
+  width: 100%;
+  padding: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
 
   @media (max-width: 640px) {
     grid-template-columns: 1fr;
-    padding: 0 12px;
   }
 }
 
@@ -264,18 +269,18 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  background: var(--wcs-card);
 }
 
 .scrollInner {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 20px;
+  width: 100%;
+  padding: 0;
 }
 
 .formSurface {
   background: var(--wcs-card);
-  border: 1px solid var(--wcs-border);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
 }
 
