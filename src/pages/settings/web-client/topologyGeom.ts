@@ -29,6 +29,7 @@ export interface WirePathDef {
   pathLabel?: string;
   pathLabelTitle?: string;
   pathLabelDy?: number;
+  flatLabel?: boolean;
   jump?: string;
   focus?: string;
 }
@@ -39,6 +40,7 @@ interface SplitCurve {
   secondHalfD: string;
   midX: number;
   midY: number;
+  approxLen: number;
 }
 
 function splitLine(x0: number, y0: number, x1: number, y1: number): SplitCurve {
@@ -50,6 +52,7 @@ function splitLine(x0: number, y0: number, x1: number, y1: number): SplitCurve {
     secondHalfD: `M ${mx} ${my} L ${x1} ${y1}`,
     midX: mx,
     midY: my,
+    approxLen: Math.hypot(x1 - x0, y1 - y0),
   };
 }
 
@@ -80,13 +83,29 @@ function splitCubic(
   const m123y = (m12y + m23y) / 2;
   const mx = (m012x + m123x) / 2;
   const my = (m012y + m123y) / 2;
+  const chord =
+    Math.hypot(mx - x0, my - y0) + Math.hypot(x1 - mx, y1 - my);
   return {
     d: `M ${x0} ${y0} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x1} ${y1}`,
     firstHalfD: `M ${x0} ${y0} C ${m01x} ${m01y}, ${m012x} ${m012y}, ${mx} ${my}`,
     secondHalfD: `M ${mx} ${my} C ${m123x} ${m123y}, ${m23x} ${m23y}, ${x1} ${y1}`,
     midX: mx,
     midY: my,
+    approxLen: chord * 1.03,
   };
+}
+
+function fitWireLabel(
+  fullUrl: string,
+  fallback: string,
+  arcLenPx: number,
+): string {
+  const source = fullUrl || fallback;
+  const maxChars = Math.max(16, Math.floor((arcLenPx - 14) / 5.75));
+  if (source.length <= maxChars) return source;
+  const keepStart = Math.ceil((maxChars - 1) * 0.6);
+  const keepEnd = maxChars - 1 - keepStart;
+  return `${source.slice(0, keepStart)}…${source.slice(-keepEnd)}`;
 }
 
 export interface WireChipDef {
@@ -215,6 +234,7 @@ export function computeRelayTopologyGeom(
       pathLabel: '/api/web-client/socket',
       pathLabelTitle: '/api/web-client/socket',
       pathLabelDy: statuses.gateway === 'error' ? 21 : 15,
+      flatLabel: true,
       jump: 'grp-proxy',
     },
     {
@@ -226,7 +246,11 @@ export function computeRelayTopologyGeom(
       marker: markerForTone('r', statuses.hbbsEdge),
       packet: statuses.hbbsEdge === 'ok',
       dur: '1.6s',
-      pathLabel: statuses.hbbsUrlLabel,
+      pathLabel: fitWireLabel(
+        statuses.hbbsUrlFull,
+        statuses.hbbsUrlLabel,
+        csGeo.approxLen,
+      ),
       pathLabelTitle: statuses.hbbsUrlFull || statuses.hbbsUrlLabel,
       pathLabelDy: statuses.hbbsEdge === 'error' ? -13 : -8,
       jump: 'grp-servers',
@@ -241,7 +265,11 @@ export function computeRelayTopologyGeom(
       marker: markerForTone('r', statuses.hbbr),
       packet: statuses.hbbr === 'ok',
       dur: '1.6s',
-      pathLabel: statuses.hbbrUrlLabel,
+      pathLabel: fitWireLabel(
+        statuses.hbbrUrlFull,
+        statuses.hbbrUrlLabel,
+        crGeo.approxLen,
+      ),
       pathLabelTitle: statuses.hbbrUrlFull || statuses.hbbrUrlLabel,
       pathLabelDy: statuses.hbbr === 'error' ? 21 : 15,
       jump: 'grp-servers',

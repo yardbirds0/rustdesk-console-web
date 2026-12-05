@@ -221,7 +221,8 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
                 ))}
                 {geom.paths.map(
                   (p) =>
-                    p.pathLabel && (
+                    p.pathLabel &&
+                    !p.flatLabel && (
                       <path
                         key={`def-${p.id}`}
                         id={`wcs-wire-path-${p.id}`}
@@ -357,27 +358,46 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
                       )}
                     </>
                   )}
-                  {p.pathLabel && (
-                    <text
-                      dy={p.pathLabelDy ?? -8}
-                      className={classNames(
-                        topoStyles.wirePathText,
-                        sharedStyles.mono,
-                        p.broken && topoStyles.wirePathTextError,
-                        p.packet && topoStyles.wirePathTextOk,
-                      )}
-                      onClick={() => p.jump && onJump(p.jump, p.focus)}
-                    >
-                      <title>{p.pathLabelTitle ?? p.pathLabel}</title>
-                      <textPath
-                        href={`#wcs-wire-path-${p.id}`}
-                        startOffset="50%"
+                  {p.pathLabel &&
+                    (p.flatLabel &&
+                    p.midX !== undefined &&
+                    p.midY !== undefined ? (
+                      <text
+                        x={p.midX}
+                        y={p.midY + (p.pathLabelDy ?? 15)}
                         textAnchor="middle"
+                        className={classNames(
+                          topoStyles.wirePathText,
+                          sharedStyles.mono,
+                          p.broken && topoStyles.wirePathTextError,
+                          p.packet && topoStyles.wirePathTextOk,
+                        )}
+                        onClick={() => p.jump && onJump(p.jump, p.focus)}
                       >
+                        <title>{p.pathLabelTitle ?? p.pathLabel}</title>
                         {p.pathLabel}
-                      </textPath>
-                    </text>
-                  )}
+                      </text>
+                    ) : (
+                      <text
+                        dy={p.pathLabelDy ?? -8}
+                        className={classNames(
+                          topoStyles.wirePathText,
+                          sharedStyles.mono,
+                          p.broken && topoStyles.wirePathTextError,
+                          p.packet && topoStyles.wirePathTextOk,
+                        )}
+                        onClick={() => p.jump && onJump(p.jump, p.focus)}
+                      >
+                        <title>{p.pathLabelTitle ?? p.pathLabel}</title>
+                        <textPath
+                          href={`#wcs-wire-path-${p.id}`}
+                          startOffset="50%"
+                          textAnchor="middle"
+                        >
+                          {p.pathLabel}
+                        </textPath>
+                      </text>
+                    ))}
                 </g>
               ))}
             </svg>
