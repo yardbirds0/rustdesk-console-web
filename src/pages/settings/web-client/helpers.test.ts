@@ -177,6 +177,7 @@ describe('web-client settings helpers', () => {
         consoleOnline: true,
         lastOnline: new Date().toISOString(),
         hbbsStatus: 'unavailable',
+        hbbsStatusSource: 'mismatched',
         version: '1.5.0',
         webrtcCapable: true,
       },
@@ -185,6 +186,9 @@ describe('web-client settings helpers', () => {
     );
     expect(noHbbs.allReady).toBe(true);
     expect(noHbbs.passed).toBe(3);
+    expect(noHbbs.checks.find((c) => c.key === 'hbbs')?.detailKey).toBe(
+      'deviceCheck.hbbsMismatched',
+    );
 
     // Without a matching device probe, access remains unverified rather than assuming scope.
     const unprobed = evaluateTargetDevice(

@@ -275,6 +275,8 @@ export default {
   'pages.webClientSettings.deviceCheck.hbbsOffline': 'Offline no hbbs',
   'pages.webClientSettings.deviceCheck.hbbsBanned': 'Banido',
   'pages.webClientSettings.deviceCheck.hbbsUnavailable': 'Não Monitorado',
+  'pages.webClientSettings.deviceCheck.hbbsMismatched':
+    'Outro hbbs · Não verificado',
 
   'pages.webClientSettings.rtc.policyTitle': 'Estratégia WebRTC P2P',
   'pages.webClientSettings.rtc.policyDesc':

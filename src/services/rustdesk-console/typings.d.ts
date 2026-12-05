@@ -1108,6 +1108,7 @@ declare namespace API {
     consoleOnline: boolean;
     lastOnline: string | null;
     hbbsStatus: 'online' | 'offline' | 'banned' | 'unavailable';
+    hbbsStatusSource?: 'matched' | 'mismatched' | 'unavailable';
     version: string;
     webrtcCapable: boolean;
   };

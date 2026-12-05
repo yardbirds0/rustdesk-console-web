@@ -335,7 +335,9 @@ export function evaluateTargetDevice(
           : hbbsStatus === 'banned'
             ? 'deviceCheck.hbbsBanned'
             : hbbsStatus === 'unavailable'
-              ? 'deviceCheck.hbbsUnavailable'
+              ? device?.hbbsStatusSource === 'mismatched'
+                ? 'deviceCheck.hbbsMismatched'
+                : 'deviceCheck.hbbsUnavailable'
               : 'deviceCheck.hbbsOffline',
     },
   ];

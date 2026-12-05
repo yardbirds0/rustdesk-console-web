@@ -260,6 +260,8 @@ export default {
   'pages.webClientSettings.deviceCheck.hbbsOffline': 'hbbs 未上线',
   'pages.webClientSettings.deviceCheck.hbbsBanned': '已被封禁',
   'pages.webClientSettings.deviceCheck.hbbsUnavailable': '未对接监测',
+  'pages.webClientSettings.deviceCheck.hbbsMismatched':
+    '目标 hbbs 与受管实例不同，无法确认',
 
   // WebRTC tab
   'pages.webClientSettings.rtc.policyTitle': 'WebRTC 直连策略',

@@ -21,9 +21,11 @@ function mergeSortedDevices(
   });
 }
 
+const DEVICE_PAGE_SIZE = 50;
+
 export function useDevicePicker() {
   const [devices, setDevices] = useState<API.DeviceItem[]>([]);
-  const [devicesTotal, setDevicesTotal] = useState(0);
+  const [hasMoreDevices, setHasMoreDevices] = useState(false);
   const [devicesLoading, setDevicesLoading] = useState(false);
   const [selectedDeviceUuid, setSelectedDeviceUuid] = useState<
     string | undefined
@@ -34,6 +36,9 @@ export function useDevicePicker() {
   const selectedDeviceItemRef = useRef<API.DeviceItem | undefined>(undefined);
   const deviceSearchRef = useRef('');
   const devicePageRef = useRef(1);
+  const idHasMoreRef = useRef(false);
+  const nameHasMoreRef = useRef(false);
+  const listHasMoreRef = useRef(false);
   const deviceSearchSeqRef = useRef(0);
   const deviceSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -55,8 +60,13 @@ export function useDevicePicker() {
       const sorted = mergeSortedDevices(items, selectedDeviceItemRef.current);
       deviceSearchRef.current = '';
       devicePageRef.current = 1;
+      const more =
+        total !== undefined ? items.length > 0 && items.length < total : false;
+      listHasMoreRef.current = more;
+      idHasMoreRef.current = false;
+      nameHasMoreRef.current = false;
       setDevices(sorted);
-      setDevicesTotal(total ?? sorted.length);
+      setHasMoreDevices(more);
       const firstUuid = sorted[0]?.guid;
       const nextUuid =
         selectedDeviceUuidRef.current &&
@@ -73,36 +83,72 @@ export function useDevicePicker() {
 
   const fetchDevicesPage = useCallback(
     async (keyword: string, page: number, append: boolean) => {
+      if (
+        keyword &&
+        page > 1 &&
+        !idHasMoreRef.current &&
+        !nameHasMoreRef.current
+      ) {
+        return;
+      }
+      if (!keyword && page > 1 && !listHasMoreRef.current) {
+        return;
+      }
       const seq = ++deviceSearchSeqRef.current;
       setDevicesLoading(true);
       try {
         let fetched: API.DeviceItem[] = [];
-        let total = 0;
+        let nextHasMore = false;
         if (keyword) {
           const compactId = keyword.replace(/\s+/g, '');
+          const shouldFetchId = page === 1 || idHasMoreRef.current;
+          const shouldFetchName = page === 1 || nameHasMoreRef.current;
           const [byId, byName] = await Promise.all([
-            getAdminDeviceList(
-              { current: page, pageSize: 50, id: compactId },
-              { skipErrorHandler: true },
-            ).catch(() => ({ data: [] as API.DeviceItem[], total: 0 })),
-            getAdminDeviceList(
-              { current: page, pageSize: 50, device_name: keyword },
-              { skipErrorHandler: true },
-            ).catch(() => ({ data: [] as API.DeviceItem[], total: 0 })),
+            shouldFetchId
+              ? getAdminDeviceList(
+                  { current: page, pageSize: DEVICE_PAGE_SIZE, id: compactId },
+                  { skipErrorHandler: true },
+                ).catch(() => ({ data: [] as API.DeviceItem[], total: 0 }))
+              : Promise.resolve(null),
+            shouldFetchName
+              ? getAdminDeviceList(
+                  {
+                    current: page,
+                    pageSize: DEVICE_PAGE_SIZE,
+                    device_name: keyword,
+                  },
+                  { skipErrorHandler: true },
+                ).catch(() => ({ data: [] as API.DeviceItem[], total: 0 }))
+              : Promise.resolve(null),
           ]);
+          if (!mountedRef.current || seq !== deviceSearchSeqRef.current) return;
+          if (byId) {
+            const count = byId.data?.length ?? 0;
+            idHasMoreRef.current =
+              count > 0 && page * DEVICE_PAGE_SIZE < (byId.total ?? 0);
+          }
+          if (byName) {
+            const count = byName.data?.length ?? 0;
+            nameHasMoreRef.current =
+              count > 0 && page * DEVICE_PAGE_SIZE < (byName.total ?? 0);
+          }
           fetched = [...(byId?.data ?? []), ...(byName?.data ?? [])];
-          total = Math.max(byId?.total ?? 0, byName?.total ?? 0);
+          nextHasMore = idHasMoreRef.current || nameHasMoreRef.current;
         } else {
           const res = await getAdminDeviceList(
-            { current: page, pageSize: 50 },
+            { current: page, pageSize: DEVICE_PAGE_SIZE },
             { skipErrorHandler: true },
           ).catch(() => ({ data: [] as API.DeviceItem[], total: 0 }));
+          if (!mountedRef.current || seq !== deviceSearchSeqRef.current) return;
           fetched = res?.data ?? [];
-          total = res?.total ?? fetched.length;
+          listHasMoreRef.current =
+            fetched.length > 0 && page * DEVICE_PAGE_SIZE < (res?.total ?? 0);
+          idHasMoreRef.current = false;
+          nameHasMoreRef.current = false;
+          nextHasMore = listHasMoreRef.current;
         }
-        if (!mountedRef.current || seq !== deviceSearchSeqRef.current) return;
         devicePageRef.current = page;
-        setDevicesTotal(total);
+        setHasMoreDevices(nextHasMore);
         setDevices((prev) =>
           mergeSortedDevices(
             append ? [...prev, ...fetched] : fetched,
@@ -137,7 +183,7 @@ export function useDevicePicker() {
       const target = e.currentTarget;
       if (
         devicesLoading ||
-        devices.length >= devicesTotal ||
+        !hasMoreDevices ||
         target.scrollTop + target.offsetHeight < target.scrollHeight - 24
       ) {
         return;
@@ -148,7 +194,7 @@ export function useDevicePicker() {
         true,
       );
     },
-    [devices.length, devicesLoading, devicesTotal, fetchDevicesPage],
+    [devicesLoading, fetchDevicesPage, hasMoreDevices],
   );
 
   const selectDevice = useCallback(

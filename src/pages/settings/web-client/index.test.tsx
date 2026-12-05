@@ -932,4 +932,92 @@ describe('WebClientSettings page', () => {
       );
     });
   });
+
+  test('continues paginating disjoint ID and hostname device search streams beyond page 1', async () => {
+    const makeItems = (prefix: string, start: number, count: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        guid: `${prefix}-guid-${start + idx}`,
+        id: `${prefix === 'id' ? '1' : '2'}${String(start + idx).padStart(8, '0')}`,
+        status: 1,
+        is_online: true,
+        info: { device_name: `${prefix}-host-${start + idx}` },
+      })) as API.DeviceItem[];
+
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'ws://hbbs:21118',
+      relayServerUrl: 'ws://hbbr:21119',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings.mockResolvedValue({
+      checkedAt: '2026-12-04T08:00:00.000Z',
+      origin: {
+        status: 'ok',
+        effectiveOrigins: ['https://console.example.com'],
+        inherited: false,
+        siteFrontendOrigin: 'https://console.example.com',
+      },
+      publicKey: { status: 'ok' },
+      idServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbs:21118',
+        latencyMs: 2,
+      },
+      relayServer: {
+        status: 'ok',
+        code: 'ok',
+        url: 'ws://hbbr:21119',
+        latencyMs: 3,
+      },
+      gatewayProbe: null,
+    });
+    mockGetDevices.mockImplementation(async (params) => {
+      if (params?.id) {
+        const page = params.current ?? 1;
+        return {
+          data: makeItems('id', (page - 1) * 50, 50),
+          total: 100,
+        };
+      }
+      if (params?.device_name) {
+        const page = params.current ?? 1;
+        return {
+          data: makeItems('name', (page - 1) * 50, 50),
+          total: 100,
+        };
+      }
+      return { data: [], total: 0 };
+    });
+
+    const { result } = renderHook(() => useWebClientSettings());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // Page 1 returns 50 ID matches + 50 disjoint name matches = 100 merged items,
+    // with 50 remaining in each stream (200 total across both streams).
+    act(() => {
+      result.current.handleSearchDevices('100');
+    });
+    await waitFor(() => {
+      expect(result.current.devices.length).toBe(100);
+    });
+
+    // Scrolling near bottom must load page 2 for both streams -> 200 total items.
+    act(() => {
+      result.current.handleDevicePopupScroll({
+        currentTarget: {
+          scrollTop: 980,
+          offsetHeight: 200,
+          scrollHeight: 1180,
+        },
+      } as Parameters<typeof result.current.handleDevicePopupScroll>[0]);
+    });
+    await waitFor(() => {
+      expect(result.current.devices.length).toBe(200);
+    });
+  });
 });
