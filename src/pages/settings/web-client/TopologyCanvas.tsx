@@ -12,13 +12,13 @@ import React, {
 import type { EvaluatedDeviceReadiness, RouteTab } from './helpers';
 import sharedStyles from './index.less';
 import topoStyles from './TopologyCanvas.less';
-import { RelayTopologyNodes, WebRtcTopologyNodes } from './TopologyNodes';
+import { UnifiedTopologyNodes } from './TopologyNodes';
 import {
   ARROW_MARKERS,
-  computeRelayTopologyGeom,
-  computeWebRtcTopologyGeom,
+  computeUnifiedTopologyGeom,
   type NodeBox,
   type TopologyGeom,
+  type WebRtcTopologyInput,
   type WireChipDef,
   type WirePathDef,
 } from './topologyGeom';
@@ -31,6 +31,7 @@ export interface TopologyCanvasProps {
   draftEnabled: boolean;
   switchDisabled: boolean;
   onToggleEnabled: (checked: boolean) => void;
+  webrtc?: WebRtcTopologyInput;
   deviceOptions: DeviceOption[];
   selectedDeviceUuid: string | undefined;
   onSelectDevice: (uuid: string | undefined) => void;
@@ -54,6 +55,12 @@ function chipToneClass(tone: WireChipDef['tone']): string {
   return topoStyles.chipIdle;
 }
 
+const DEFAULT_WEBRTC_PLANNED: WebRtcTopologyInput = {
+  enabled: false,
+  iceValid: true,
+  planned: true,
+};
+
 export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   activeTab,
   activeGroup,
@@ -61,6 +68,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   draftEnabled,
   switchDisabled,
   onToggleEnabled,
+  webrtc = DEFAULT_WEBRTC_PLANNED,
   deviceOptions,
   selectedDeviceUuid,
   onSelectDevice,
@@ -110,10 +118,14 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       };
     };
 
-    const computed =
-      activeTab === 'relay'
-        ? computeRelayTopologyGeom(getBox, statuses, deviceEval)
-        : computeWebRtcTopologyGeom(getBox, deviceEval, intl);
+    const computed = computeUnifiedTopologyGeom(
+      getBox,
+      statuses,
+      deviceEval,
+      intl,
+      draftEnabled,
+      webrtc,
+    );
     if (!computed) {
       setGeom({ width: 0, height: 0, paths: [], chips: [] });
       return;
@@ -124,7 +136,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       paths: computed.paths,
       chips: computed.chips,
     });
-  }, [activeTab, statuses, deviceEval, intl]);
+  }, [statuses, deviceEval, intl, draftEnabled, webrtc]);
 
   const measureRef = useRef(measure);
 
@@ -191,13 +203,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       </div>
 
       <div className={topoStyles.stageScroll}>
-        <div
-          ref={stageRef}
-          className={classNames(
-            topoStyles.stageInner,
-            activeTab === 'webrtc' && topoStyles.stageInnerWebrtc,
-          )}
-        >
+        <div ref={stageRef} className={topoStyles.stageInner}>
           {geom.width > 0 && (
             <svg
               className={topoStyles.wireSvg}
@@ -421,29 +427,16 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             ))}
           </div>
 
-          {activeTab === 'relay' ? (
-            <RelayTopologyNodes
-              activeGroup={activeGroup}
-              statuses={statuses}
-              deviceEval={deviceEval}
-              draftEnabled={draftEnabled}
-              switchDisabled={switchDisabled}
-              onToggleEnabled={onToggleEnabled}
-              setNodeRef={setNodeRef}
-              onJump={onJump}
-            />
-          ) : (
-            <WebRtcTopologyNodes
-              activeGroup={activeGroup}
-              statuses={statuses}
-              deviceEval={deviceEval}
-              draftEnabled={draftEnabled}
-              switchDisabled={switchDisabled}
-              onToggleEnabled={onToggleEnabled}
-              setNodeRef={setNodeRef}
-              onJump={onJump}
-            />
-          )}
+          <UnifiedTopologyNodes
+            activeGroup={activeGroup}
+            statuses={statuses}
+            draftEnabled={draftEnabled}
+            switchDisabled={switchDisabled}
+            onToggleEnabled={onToggleEnabled}
+            webrtc={webrtc}
+            setNodeRef={setNodeRef}
+            onJump={onJump}
+          />
         </div>
       </div>
     </div>

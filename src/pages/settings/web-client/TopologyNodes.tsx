@@ -10,7 +10,7 @@ import { useIntl } from '@umijs/max';
 import { Switch } from 'antd';
 import classNames from 'classnames';
 import React from 'react';
-import type { EvaluatedDeviceReadiness, NodeTone } from './helpers';
+import type { NodeTone } from './helpers';
 import { SectionHelpButton } from './helpContent';
 import sharedStyles from './index.less';
 import topoStyles from './TopologyCanvas.less';
@@ -116,28 +116,60 @@ const TopologyNodeCard: React.FC<NodeCardProps> = ({
 export interface TopologyNodesProps {
   activeGroup: string;
   statuses: TopologyNodeStatuses;
-  deviceEval: EvaluatedDeviceReadiness;
   draftEnabled: boolean;
   switchDisabled: boolean;
   onToggleEnabled: (checked: boolean) => void;
+  webrtc: {
+    enabled: boolean;
+    iceValid: boolean;
+    planned?: boolean;
+  };
   setNodeRef: (key: string) => (el: HTMLDivElement | null) => void;
   onJump: (groupId: string, focusId?: string) => void;
 }
 
-export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
+export const UnifiedTopologyNodes: React.FC<TopologyNodesProps> = ({
   activeGroup,
   statuses,
   draftEnabled,
   switchDisabled,
   onToggleEnabled,
+  webrtc,
   setNodeRef,
   onJump,
 }) => {
   const intl = useIntl();
+  const iceState: NodeTone | 'planned' = webrtc.planned
+    ? 'planned'
+    : !webrtc.iceValid
+      ? 'error'
+      : webrtc.enabled && draftEnabled
+        ? 'ok'
+        : 'idle';
+  const iceSub = webrtc.planned
+    ? intl.formatMessage({
+        id: 'pages.webClientSettings.topo.rtcIcePlanned',
+        defaultMessage: 'Stage 3 Plan',
+      })
+    : !webrtc.iceValid
+      ? intl.formatMessage({
+          id: 'pages.webClientSettings.topo.rtcIceInvalid',
+          defaultMessage: 'Invalid URI',
+        })
+      : webrtc.enabled
+        ? intl.formatMessage({
+            id: 'pages.webClientSettings.topo.rtcIceSub',
+            defaultMessage: 'NAT discovery & hole-punch',
+          })
+        : intl.formatMessage({
+            id: 'pages.webClientSettings.topo.rtcIceOff',
+            defaultMessage: 'Off',
+          });
+
   return (
     <div className={topoStyles.routeGrid}>
       <TopologyNodeCard
-        nodeRef={setNodeRef('r-browser')}
+        nodeRef={setNodeRef('u-browser')}
         colClass={topoStyles.colBrowser}
         accent="var(--wcs-info)"
         state={statuses.browser}
@@ -154,11 +186,11 @@ export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
       />
 
       <TopologyNodeCard
-        nodeRef={setNodeRef('r-console')}
+        nodeRef={setNodeRef('u-console')}
         colClass={topoStyles.colConsole}
         accent="var(--wcs-primary)"
         state={statuses.console}
-        active={activeGroup === 'grp-proxy'}
+        active={activeGroup === 'grp-proxy' || activeGroup === 'grp-rtc-policy'}
         icon={<SafetyCertificateOutlined />}
         title={intl.formatMessage({
           id: 'pages.webClientSettings.topo.console',
@@ -198,7 +230,7 @@ export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
 
       <div className={classNames(topoStyles.colServers, topoStyles.stackedCol)}>
         <TopologyNodeCard
-          nodeRef={setNodeRef('r-hbbs')}
+          nodeRef={setNodeRef('u-hbbs')}
           accent="var(--wcs-purple)"
           state={statuses.hbbsNode}
           compact
@@ -214,9 +246,9 @@ export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
           onClick={() => onJump('grp-servers', 'fIdServerUrl')}
         />
         <TopologyNodeCard
-          nodeRef={setNodeRef('r-hbbr')}
+          nodeRef={setNodeRef('u-hbbr')}
           accent="var(--wcs-cyan)"
-          state={statuses.hbbr}
+          state={statuses.hbbrNode}
           compact
           active={activeGroup === 'grp-servers'}
           icon={<SwapOutlined />}
@@ -229,160 +261,31 @@ export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
           helpKey="hbbr"
           onClick={() => onJump('grp-servers', 'fRelayServerUrl')}
         />
-      </div>
-
-      <TopologyNodeCard
-        nodeRef={setNodeRef('r-peer')}
-        colClass={topoStyles.colPeer}
-        accent="var(--wcs-success)"
-        state={statuses.peer}
-        active={activeGroup === 'grp-access'}
-        icon={<DesktopOutlined />}
-        title={statuses.peerTitle}
-        subtitle={statuses.peerSub}
-        helpKey="peer"
-        onClick={() => onJump('grp-access')}
-      />
-    </div>
-  );
-};
-
-export const WebRtcTopologyNodes: React.FC<TopologyNodesProps> = ({
-  activeGroup,
-  statuses,
-  deviceEval,
-  draftEnabled,
-  switchDisabled,
-  onToggleEnabled,
-  setNodeRef,
-  onJump,
-}) => {
-  const intl = useIntl();
-  const rtcPeerSub = !deviceEval.hasDevice
-    ? 'RustDesk 1.5.0+'
-    : deviceEval.webrtcCapable
-      ? `v${deviceEval.version} · ${intl.formatMessage({
-          id: 'pages.webClientSettings.rtc.supportedShort',
-          defaultMessage: 'P2P Ready',
-        })}`
-      : `${deviceEval.version ? `v${deviceEval.version}` : '< 1.5.0'} · ${intl.formatMessage(
-          {
-            id: 'pages.webClientSettings.rtc.fallbackShort',
-            defaultMessage: 'Relay Fallback',
-          },
-        )}`;
-
-  return (
-    <div className={topoStyles.routeGrid}>
-      <TopologyNodeCard
-        nodeRef={setNodeRef('w-browser')}
-        colClass={topoStyles.colBrowser}
-        accent="var(--wcs-info)"
-        state="planned"
-        active={activeGroup === 'grp-rtc-policy'}
-        icon={<GlobalOutlined />}
-        title={intl.formatMessage({
-          id: 'pages.webClientSettings.topo.rtcBrowser',
-          defaultMessage: 'Browser',
-        })}
-        subtitle={intl.formatMessage({
-          id: 'pages.webClientSettings.topo.rtcBrowserSub',
-          defaultMessage: 'Initiates WebRTC P2P',
-        })}
-        helpKey="rtc_policy"
-        onClick={() => onJump('grp-rtc-policy')}
-      />
-
-      <TopologyNodeCard
-        nodeRef={setNodeRef('w-console')}
-        colClass={topoStyles.colConsole}
-        accent="var(--wcs-primary)"
-        state="planned"
-        active={activeGroup === 'grp-rtc-policy'}
-        icon={<SafetyCertificateOutlined />}
-        title={intl.formatMessage({
-          id: 'pages.webClientSettings.topo.rtcConsole',
-          defaultMessage: 'Console Auth',
-        })}
-        footer={
-          <div className={topoStyles.nodeSwitchRow}>
-            <Switch
-              id="masterWebClientSwitch"
-              size="small"
-              checked={draftEnabled}
-              disabled={switchDisabled}
-              onChange={onToggleEnabled}
-            />
-            <label
-              htmlFor="masterWebClientSwitch"
-              className={classNames(
-                topoStyles.nodeSwitchText,
-                draftEnabled && topoStyles.nodeSwitchTextOn,
-              )}
-            >
-              {draftEnabled
-                ? intl.formatMessage({
-                    id: 'pages.webClientSettings.topo.switchOn',
-                    defaultMessage: 'Enabled',
-                  })
-                : intl.formatMessage({
-                    id: 'pages.webClientSettings.topo.switchOff',
-                    defaultMessage: 'Off',
-                  })}
-            </label>
-          </div>
-        }
-        helpKey="console"
-        onClick={() => onJump('grp-rtc-policy')}
-      />
-
-      <div className={classNames(topoStyles.colServers, topoStyles.stackedCol)}>
         <TopologyNodeCard
-          nodeRef={setNodeRef('w-hbbs')}
-          accent="var(--wcs-purple)"
-          state="planned"
-          compact
-          active={activeGroup === 'grp-rtc-policy'}
-          icon={<SwapOutlined />}
-          title={intl.formatMessage({
-            id: 'pages.webClientSettings.topo.rtcHbbs',
-            defaultMessage: 'hbbs · Signaling',
-          })}
-          subtitle={intl.formatMessage({
-            id: 'pages.webClientSettings.topo.rtcHbbsSub',
-            defaultMessage: 'Exchanges SDP & ICE',
-          })}
-          helpKey="rtc_policy"
-          onClick={() => onJump('grp-rtc-policy')}
-        />
-        <TopologyNodeCard
-          nodeRef={setNodeRef('w-ice')}
+          nodeRef={setNodeRef('u-ice')}
           accent="var(--wcs-orange)"
-          state="planned"
+          state={iceState}
           compact
           active={activeGroup === 'grp-rtc-ice'}
           icon={<ThunderboltOutlined />}
           title="STUN / TURN"
-          subtitle={intl.formatMessage({
-            id: 'pages.webClientSettings.topo.rtcIceSub',
-            defaultMessage: 'NAT discovery & hole-punch',
-          })}
+          subtitle={iceSub}
           helpKey="rtc_ice"
           onClick={() => onJump('grp-rtc-ice')}
         />
       </div>
 
       <TopologyNodeCard
-        nodeRef={setNodeRef('w-peer')}
+        nodeRef={setNodeRef('u-peer')}
         colClass={topoStyles.colPeer}
         accent="var(--wcs-success)"
-        state="planned"
-        active={activeGroup === 'grp-rtc-req'}
+        state={statuses.peer}
+        active={activeGroup === 'grp-access' || activeGroup === 'grp-rtc-req'}
         icon={<DesktopOutlined />}
         title={statuses.peerTitle}
-        subtitle={rtcPeerSub}
-        helpKey="rtc_req"
-        onClick={() => onJump('grp-rtc-req')}
+        subtitle={statuses.peerSub}
+        helpKey="peer"
+        onClick={() => onJump('grp-access')}
       />
     </div>
   );

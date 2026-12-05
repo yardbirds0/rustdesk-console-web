@@ -83,30 +83,41 @@ const WebClientSettings: React.FC = () => {
 
   const handleJump = useCallback(
     (groupId: string, focusId?: string) => {
+      const targetTab: RouteTab = groupId.startsWith('grp-rtc-')
+        ? 'webrtc'
+        : 'relay';
+      setActiveTab(targetTab);
       setActiveGroup(groupId);
       setFocusedGroup(groupId);
-      const pane = scrollPaneRef.current;
-      const target = document.getElementById(groupId);
-      if (!pane || !target) return;
-      const top =
-        target.getBoundingClientRect().top -
-        pane.getBoundingClientRect().top +
-        pane.scrollTop -
-        14;
-      scrollPaneTo(Math.max(0, top), true);
-      if (focusId) {
-        if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
-        focusTimerRef.current = setTimeout(() => {
-          const inp = document.getElementById(focusId) as
-            | HTMLInputElement
-            | undefined;
-          if (inp && !inp.disabled && typeof inp.focus === 'function') {
-            inp.focus({ preventScroll: true });
-          }
-        }, 240);
+      const scrollToTarget = () => {
+        const pane = scrollPaneRef.current;
+        const target = document.getElementById(groupId);
+        if (!pane || !target) return;
+        const top =
+          target.getBoundingClientRect().top -
+          pane.getBoundingClientRect().top +
+          pane.scrollTop -
+          14;
+        scrollPaneTo(Math.max(0, top), true);
+        if (focusId) {
+          if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+          focusTimerRef.current = setTimeout(() => {
+            const inp = document.getElementById(focusId) as
+              | HTMLInputElement
+              | undefined;
+            if (inp && !inp.disabled && typeof inp.focus === 'function') {
+              inp.focus({ preventScroll: true });
+            }
+          }, 240);
+        }
+      };
+      if (targetTab !== activeTab) {
+        requestAnimationFrame(scrollToTarget);
+      } else {
+        scrollToTarget();
       }
     },
-    [scrollPaneTo],
+    [activeTab, scrollPaneTo],
   );
 
   const peerName = state.selectedDeviceItem

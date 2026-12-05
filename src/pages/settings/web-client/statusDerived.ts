@@ -98,6 +98,7 @@ export interface DerivedRouteState {
   relaySyntaxOk: boolean;
   matchedRelayProbe: API.WebClientEndpointProbeResult | undefined;
   hbbrTone: NodeTone;
+  hbbrNodeTone: NodeTone;
   gwTone: NodeTone;
   coreReady: boolean;
   peerTone: NodeTone;
@@ -176,12 +177,17 @@ export function deriveRouteState(params: {
             ? 'error'
             : 'idle';
 
-  const hbbsNodeTone: NodeTone =
-    hbbsEdgeTone === 'ok' && keyTone === 'error'
+  // Only mark the hbbs card itself as error when its own public key is invalid;
+  // network unreachability is shown on the Console -> hbbs wire instead.
+  const hbbsNodeTone: NodeTone = probing
+    ? 'probing'
+    : keyTone === 'error'
       ? 'error'
-      : hbbsEdgeTone === 'ok' && keyTone === 'idle'
-        ? 'warn'
-        : hbbsEdgeTone;
+      : hbbsEdgeTone === 'ok' && keyTone === 'ok'
+        ? 'ok'
+        : keyTone === 'idle' && Boolean(idTrimmed)
+          ? 'warn'
+          : 'idle';
 
   const relayTrimmed = effServers.relayServerUrl.trim();
   const relaySyntaxOk = Boolean(relayTrimmed) && isValidWsUrl(relayTrimmed);
@@ -204,6 +210,9 @@ export function deriveRouteState(params: {
             ? 'error'
             : 'idle';
 
+  // Reachability failures belong to the Console -> hbbr path, not the hbbr card.
+  const hbbrNodeTone: NodeTone = hbbrTone === 'error' ? 'idle' : hbbrTone;
+
   const gwTone: NodeTone = probing
     ? 'probing'
     : !secureContext
@@ -219,6 +228,7 @@ export function deriveRouteState(params: {
   const coreReady =
     browserTone === 'ok' &&
     gwTone === 'ok' &&
+    hbbsEdgeTone === 'ok' &&
     hbbsNodeTone === 'ok' &&
     hbbrTone === 'ok' &&
     keyTone === 'ok';
@@ -233,22 +243,26 @@ export function deriveRouteState(params: {
         ? 'ok'
         : 'idle';
 
+  // Console card only turns red when Console's own API probe fails; reverse-proxy
+  // and browser-origin issues are surfaced on the incoming wire and Browser card.
   const consoleTone: NodeTone = probing
     ? 'probing'
     : !draft.enabled
       ? 'idle'
-      : browserTone === 'error' || gwTone === 'error'
+      : probeFailed
         ? 'error'
         : coreReady
           ? 'ok'
-          : 'warn';
+          : 'idle';
 
   const overallTone: NodeTone = probing
     ? 'probing'
     : !draft.enabled
       ? 'idle'
-      : browserTone === 'error' ||
+      : probeFailed ||
+          browserTone === 'error' ||
           gwTone === 'error' ||
+          hbbsEdgeTone === 'error' ||
           hbbsNodeTone === 'error' ||
           hbbrTone === 'error'
         ? 'error'
@@ -273,6 +287,7 @@ export function deriveRouteState(params: {
     relaySyntaxOk,
     matchedRelayProbe,
     hbbrTone,
+    hbbrNodeTone,
     gwTone,
     coreReady,
     peerTone,
@@ -421,6 +436,7 @@ export function buildTopologyStatuses(params: {
     hbbsUrlLabel: truncateWireUrl(derived.idTrimmed),
     hbbsUrlFull: derived.idTrimmed,
     hbbr: derived.hbbrTone,
+    hbbrNode: derived.hbbrNodeTone,
     hbbrSub: relayStateLabel,
     hbbrUrlLabel: truncateWireUrl(derived.relayTrimmed),
     hbbrUrlFull: derived.relayTrimmed,

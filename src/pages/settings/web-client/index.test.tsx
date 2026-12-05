@@ -543,5 +543,61 @@ describe('WebClientSettings page', () => {
       fireEvent.click(sw);
       expect(sw.getAttribute('aria-checked')).toBe('true');
     }
+
+    // Both Controlled Relay (hbbs/hbbr) and WebRTC (STUN / TURN) nodes render
+    // simultaneously in the unified topology without switching tabs.
+    expect(view.getByText('hbbs · ID & Key')).toBeTruthy();
+    expect(view.getByText('hbbr · Relay')).toBeTruthy();
+    expect(view.getByText('STUN / TURN')).toBeTruthy();
+  });
+
+  test('keeps Console, hbbs, and hbbr nodes out of error state on path-only reachability failures', async () => {
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: true,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'wss://id.unreachable.example/ws/id',
+      relayServerUrl: 'wss://relay.unreachable.example/ws/relay',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings.mockResolvedValue({
+      checkedAt: '2026-12-04T08:00:00.000Z',
+      origin: {
+        status: 'ok',
+        effectiveOrigins: ['https://console.example.com'],
+        inherited: false,
+        siteFrontendOrigin: 'https://console.example.com',
+      },
+      publicKey: { status: 'ok' },
+      idServer: {
+        status: 'error',
+        code: 'dns_not_found',
+        url: 'wss://id.unreachable.example/ws/id',
+        latencyMs: null,
+      },
+      relayServer: {
+        status: 'error',
+        code: 'connection_refused',
+        url: 'wss://relay.unreachable.example/ws/relay',
+        latencyMs: null,
+      },
+      gatewayProbe: null,
+    });
+    mockProbeGateway.mockResolvedValue({
+      status: 'error',
+      code: 'upgrade_failed',
+      latencyMs: null,
+    });
+
+    const view = render(React.createElement(WebClientSettingsPage));
+    await waitFor(() => {
+      expect(view.getByText('Route Blocked')).toBeTruthy();
+    });
+
+    // Reverse-proxy & upstream network failures belong to wires, not node cards.
+    expect(view.container.querySelectorAll('.nodeStateError').length).toBe(0);
+    expect(view.container.querySelectorAll('.nodeErrorBadge').length).toBe(0);
   });
 });

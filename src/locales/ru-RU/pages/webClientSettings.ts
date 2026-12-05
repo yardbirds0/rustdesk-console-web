@@ -119,11 +119,24 @@ export default {
   'pages.webClientSettings.topo.rtcHbbs': 'hbbs · Сигналинг',
   'pages.webClientSettings.topo.rtcHbbsSub': 'Обмен SDP и ICE',
   'pages.webClientSettings.topo.rtcIceSub': 'Определение NAT и P2P',
+  'pages.webClientSettings.topo.rtcIceInvalid': 'Неверный формат',
+  'pages.webClientSettings.topo.rtcIceOff': 'Выключено',
+  'pages.webClientSettings.topo.rtcIcePlanned': 'План этапа 3',
   'pages.webClientSettings.topo.signaling': 'Сигналинг',
   'pages.webClientSettings.topo.p2pRail':
     'Прямой канал WebRTC P2P · Автооткат на hbbr через 2,5с',
   'pages.webClientSettings.topo.p2pRailFallback':
     'Устройство недоступно или < 1.5.0 · Откат на hbbr relay',
+  'pages.webClientSettings.topo.p2pRailPlanned':
+    'Прямой WebRTC P2P (Этап 3 · Активен управляемый Relay)',
+  'pages.webClientSettings.topo.p2pRailPending':
+    'WebRTC P2P включён · Ожидание проверки сигналинга',
+  'pages.webClientSettings.topo.p2pRailBlockedSignal':
+    'WebRTC P2P заблокирован · Шлюз или сигналинг hbbs недоступен',
+  'pages.webClientSettings.topo.p2pRailBlockedIce':
+    'WebRTC P2P заблокирован · Неверный формат STUN / TURN',
+  'pages.webClientSettings.topo.p2pRailBlockedPeer':
+    'WebRTC P2P заблокирован · Устройство или права не готовы',
 
   'pages.webClientSettings.status.connectedMs': 'OK {ms}ms',
   'pages.webClientSettings.status.probingShort': 'Проверка',

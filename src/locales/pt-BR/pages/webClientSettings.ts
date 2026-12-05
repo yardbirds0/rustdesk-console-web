@@ -118,11 +118,24 @@ export default {
   'pages.webClientSettings.topo.rtcHbbs': 'hbbs · Sinalização',
   'pages.webClientSettings.topo.rtcHbbsSub': 'Troca SDP e ICE',
   'pages.webClientSettings.topo.rtcIceSub': 'Descoberta NAT e P2P',
+  'pages.webClientSettings.topo.rtcIceInvalid': 'URI inválida',
+  'pages.webClientSettings.topo.rtcIceOff': 'Desativado',
+  'pages.webClientSettings.topo.rtcIcePlanned': 'Plano Fase 3',
   'pages.webClientSettings.topo.signaling': 'Sinalização',
   'pages.webClientSettings.topo.p2pRail':
     'Canal Direto WebRTC P2P · Fallback automático hbbr após 2,5s',
   'pages.webClientSettings.topo.p2pRailFallback':
     'Dispositivo indisponível ou < 1.5.0 · Fallback para relay hbbr',
+  'pages.webClientSettings.topo.p2pRailPlanned':
+    'WebRTC P2P direto (Plano Fase 3 · Relay controlado ativo)',
+  'pages.webClientSettings.topo.p2pRailPending':
+    'WebRTC P2P ativado · Aguardando teste de sinalização',
+  'pages.webClientSettings.topo.p2pRailBlockedSignal':
+    'WebRTC P2P bloqueado · Gateway ou sinalização hbbs inacessível',
+  'pages.webClientSettings.topo.p2pRailBlockedIce':
+    'WebRTC P2P bloqueado · URI STUN / TURN inválida',
+  'pages.webClientSettings.topo.p2pRailBlockedPeer':
+    'WebRTC P2P bloqueado · Dispositivo ou permissão não pronto',
 
   'pages.webClientSettings.status.connectedMs': 'OK {ms}ms',
   'pages.webClientSettings.status.probingShort': 'Testando',

@@ -103,11 +103,24 @@ export default {
   'pages.webClientSettings.topo.rtcHbbs': 'hbbs · 信令搭桥',
   'pages.webClientSettings.topo.rtcHbbsSub': '交换 SDP 与 ICE 候选',
   'pages.webClientSettings.topo.rtcIceSub': '公网 NAT 探测与打洞',
+  'pages.webClientSettings.topo.rtcIceInvalid': '地址格式无效',
+  'pages.webClientSettings.topo.rtcIceOff': '已关闭',
+  'pages.webClientSettings.topo.rtcIcePlanned': '阶段 3 规划',
   'pages.webClientSettings.topo.signaling': '信令',
   'pages.webClientSettings.topo.p2pRail':
     'WebRTC P2P 直连通道 · 失败 2.5s 自动回退 hbbr',
   'pages.webClientSettings.topo.p2pRailFallback':
     '当前观察设备不支持或未就绪 · 将自动回退 hbbr 中继',
+  'pages.webClientSettings.topo.p2pRailPlanned':
+    'WebRTC P2P 直连（阶段 3 规划 · 当前走受控中继）',
+  'pages.webClientSettings.topo.p2pRailPending':
+    'WebRTC P2P 已开启 · 待探测信令链路',
+  'pages.webClientSettings.topo.p2pRailBlockedSignal':
+    'WebRTC P2P 受阻 · 网关或 hbbs 信令未通',
+  'pages.webClientSettings.topo.p2pRailBlockedIce':
+    'WebRTC P2P 受阻 · STUN / TURN 地址格式无效',
+  'pages.webClientSettings.topo.p2pRailBlockedPeer':
+    'WebRTC P2P 受阻 · 被控端或权限未就绪',
 
   // Short status strings
   'pages.webClientSettings.status.connectedMs': '已通 {ms}ms',
