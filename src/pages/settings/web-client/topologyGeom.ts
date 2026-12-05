@@ -225,10 +225,10 @@ export function computeUnifiedTopologyGeom(
   const crGeo = splitLine(nC.r + 3, nC.cy, nR.l - 5, nR.cy);
   const ciGeo = splitCubic(
     nC.r + 3,
-    nC.cy + 10,
-    cMidX,
-    nC.cy + 10,
-    cMidX,
+    nC.cy + 16,
+    nC.r + 18,
+    nC.cy + 24,
+    nC.r + 36,
     nI.cy,
     nI.l - 5,
     nI.cy,
