@@ -304,12 +304,20 @@ export function buildTopologyStatuses(params: {
     gatewayProbe,
   } = params;
 
-  const endpointChip = (
+  const formatEndpointState = (
     tone: NodeTone,
     latencyMs: number | null | undefined,
-    fallbackPort: string,
+    hasUrl: boolean,
   ) => {
-    if (tone === 'ok') return `${latencyMs ?? 0}ms`;
+    if (tone === 'ok') {
+      return intl.formatMessage(
+        {
+          id: 'pages.webClientSettings.status.connectedShort',
+          defaultMessage: 'OK {ms}ms',
+        },
+        { ms: latencyMs ?? 0 },
+      );
+    }
     if (tone === 'probing') {
       return intl.formatMessage({
         id: 'pages.webClientSettings.status.probingShort',
@@ -322,8 +330,42 @@ export function buildTopologyStatuses(params: {
         defaultMessage: 'Error',
       });
     }
-    return fallbackPort;
+    return hasUrl
+      ? intl.formatMessage({
+          id: 'pages.webClientSettings.status.pendingShort',
+          defaultMessage: 'Pending',
+        })
+      : intl.formatMessage({
+          id: 'pages.webClientSettings.status.unset',
+          defaultMessage: 'Unset',
+        });
   };
+
+  const truncateWireUrl = (url: string, maxLen = 28): string => {
+    if (!url) {
+      return intl.formatMessage({
+        id: 'pages.webClientSettings.status.unset',
+        defaultMessage: 'Unset',
+      });
+    }
+    if (url.length <= maxLen) return url;
+    const keepStart = Math.ceil((maxLen - 1) * 0.6);
+    const keepEnd = maxLen - 1 - keepStart;
+    return `${url.slice(0, keepStart)}…${url.slice(-keepEnd)}`;
+  };
+
+  const idStateLabel = formatEndpointState(
+    derived.hbbsEdgeTone,
+    derived.matchedIdProbe?.latencyMs ??
+      (isLocalMode ? localServer?.idLatencyMs : undefined),
+    Boolean(derived.idTrimmed),
+  );
+  const relayStateLabel = formatEndpointState(
+    derived.hbbrTone,
+    derived.matchedRelayProbe?.latencyMs ??
+      (isLocalMode ? localServer?.relayLatencyMs : undefined),
+    Boolean(derived.relayTrimmed),
+  );
 
   return {
     browser: derived.browserTone,
@@ -360,14 +402,7 @@ export function buildTopologyStatuses(params: {
             : 'WS Gateway',
     hbbsEdge: derived.hbbsEdgeTone,
     hbbsNode: derived.hbbsNodeTone,
-    hbbsSub: `${
-      derived.idTrimmed
-        ? derived.idTrimmed.replace(/^wss?:\/\//i, '')
-        : intl.formatMessage({
-            id: 'pages.webClientSettings.status.unset',
-            defaultMessage: 'Unset',
-          })
-    } · ${
+    hbbsSub: `${idStateLabel} · ${
       derived.keyTone === 'ok'
         ? intl.formatMessage({
             id: 'pages.webClientSettings.topo.keyOk',
@@ -383,25 +418,12 @@ export function buildTopologyStatuses(params: {
               defaultMessage: 'No Key',
             })
     }`,
-    hbbsChip: endpointChip(
-      derived.hbbsEdgeTone,
-      derived.matchedIdProbe?.latencyMs ??
-        (isLocalMode ? localServer?.idLatencyMs : undefined),
-      '21118',
-    ),
+    hbbsUrlLabel: truncateWireUrl(derived.idTrimmed),
+    hbbsUrlFull: derived.idTrimmed,
     hbbr: derived.hbbrTone,
-    hbbrSub: derived.relayTrimmed
-      ? derived.relayTrimmed.replace(/^wss?:\/\//i, '')
-      : intl.formatMessage({
-          id: 'pages.webClientSettings.status.unset',
-          defaultMessage: 'Unset',
-        }),
-    hbbrChip: endpointChip(
-      derived.hbbrTone,
-      derived.matchedRelayProbe?.latencyMs ??
-        (isLocalMode ? localServer?.relayLatencyMs : undefined),
-      '21119',
-    ),
+    hbbrSub: relayStateLabel,
+    hbbrUrlLabel: truncateWireUrl(derived.relayTrimmed),
+    hbbrUrlFull: derived.relayTrimmed,
     peer: derived.peerTone,
     peerTitle: peerName,
     peerSub: !deviceEval.hasDevice

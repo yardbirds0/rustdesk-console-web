@@ -28,6 +28,9 @@ export interface TopologyCanvasProps {
   activeTab: RouteTab;
   activeGroup: string;
   statuses: TopologyNodeStatuses;
+  draftEnabled: boolean;
+  switchDisabled: boolean;
+  onToggleEnabled: (checked: boolean) => void;
   deviceOptions: DeviceOption[];
   selectedDeviceUuid: string | undefined;
   onSelectDevice: (uuid: string | undefined) => void;
@@ -55,6 +58,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   activeTab,
   activeGroup,
   statuses,
+  draftEnabled,
+  switchDisabled,
+  onToggleEnabled,
   deviceOptions,
   selectedDeviceUuid,
   onSelectDevice,
@@ -213,36 +219,164 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
                     <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={m.fill} />
                   </marker>
                 ))}
+                {geom.paths.map(
+                  (p) =>
+                    p.pathLabel && (
+                      <path
+                        key={`def-${p.id}`}
+                        id={`wcs-wire-path-${p.id}`}
+                        d={p.d}
+                      />
+                    ),
+                )}
               </defs>
               {geom.paths.map((p) => (
                 <g key={p.id}>
-                  {(p.packet || p.color === 'var(--wcs-error)') && (
-                    <path
-                      d={p.d}
-                      fill="none"
-                      stroke={p.color}
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                      opacity="0.14"
-                    />
-                  )}
-                  <path
-                    d={p.d}
-                    fill="none"
-                    stroke={p.color}
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    className={wireClass(p.styleKind)}
-                    markerEnd={`url(#${p.marker})`}
-                  />
-                  {p.packet && (
-                    <circle r="3.2" fill={p.color} opacity="0.95">
-                      <animateMotion
-                        dur={p.dur}
-                        repeatCount="indefinite"
-                        path={p.d}
+                  {p.broken && p.firstHalfD && p.secondHalfD ? (
+                    <>
+                      {/* Broken wire: animated red pulse runs from source to midpoint cross and stops */}
+                      <path
+                        d={p.firstHalfD}
+                        fill="none"
+                        stroke="var(--wcs-error)"
+                        strokeWidth="6.5"
+                        strokeLinecap="round"
+                        opacity="0.18"
                       />
-                    </circle>
+                      <path
+                        d={p.firstHalfD}
+                        fill="none"
+                        stroke="var(--wcs-error)"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        className={topoStyles.edgeBrokenFlow}
+                      />
+                      <path
+                        d={p.secondHalfD}
+                        fill="none"
+                        stroke="var(--wcs-error)"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeDasharray="3 6"
+                        opacity="0.3"
+                        markerEnd={`url(#${p.marker})`}
+                      />
+                      <circle r="3.4" fill="var(--wcs-error)">
+                        <animateMotion
+                          dur="1.3s"
+                          repeatCount="indefinite"
+                          path={p.firstHalfD}
+                          calcMode="spline"
+                          keyTimes="0;1"
+                          keySplines="0.2 0 0.45 1"
+                        />
+                        <animate
+                          attributeName="opacity"
+                          values="0;1;1;0"
+                          keyTimes="0;0.12;0.84;1"
+                          dur="1.3s"
+                          repeatCount="indefinite"
+                        />
+                        <animate
+                          attributeName="r"
+                          values="2.4;3.6;3.4;1.4"
+                          keyTimes="0;0.18;0.84;1"
+                          dur="1.3s"
+                          repeatCount="indefinite"
+                        />
+                      </circle>
+                      {p.midX !== undefined && p.midY !== undefined && (
+                        <g
+                          transform={`translate(${p.midX}, ${p.midY})`}
+                          className={topoStyles.wireBreakBadge}
+                          onClick={() => p.jump && onJump(p.jump, p.focus)}
+                        >
+                          <circle
+                            r="8"
+                            fill="none"
+                            stroke="var(--wcs-error)"
+                            strokeWidth="1.5"
+                          >
+                            <animate
+                              attributeName="r"
+                              values="7.5;14.5"
+                              dur="1.3s"
+                              repeatCount="indefinite"
+                            />
+                            <animate
+                              attributeName="opacity"
+                              values="0.65;0"
+                              dur="1.3s"
+                              repeatCount="indefinite"
+                            />
+                          </circle>
+                          <circle
+                            r="8.5"
+                            fill="var(--wcs-error)"
+                            stroke="var(--wcs-card)"
+                            strokeWidth="2"
+                          />
+                          <path
+                            d="M -3.2 -3.2 L 3.2 3.2 M 3.2 -3.2 L -3.2 3.2"
+                            stroke="#ffffff"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {p.packet && (
+                        <path
+                          d={p.d}
+                          fill="none"
+                          stroke={p.color}
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          opacity="0.14"
+                        />
+                      )}
+                      <path
+                        d={p.d}
+                        fill="none"
+                        stroke={p.color}
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        className={wireClass(p.styleKind)}
+                        markerEnd={`url(#${p.marker})`}
+                      />
+                      {p.packet && (
+                        <circle r="3.2" fill={p.color} opacity="0.95">
+                          <animateMotion
+                            dur={p.dur}
+                            repeatCount="indefinite"
+                            path={p.d}
+                          />
+                        </circle>
+                      )}
+                    </>
+                  )}
+                  {p.pathLabel && (
+                    <text
+                      dy={p.pathLabelDy ?? -8}
+                      className={classNames(
+                        topoStyles.wirePathText,
+                        sharedStyles.mono,
+                        p.broken && topoStyles.wirePathTextError,
+                        p.packet && topoStyles.wirePathTextOk,
+                      )}
+                      onClick={() => p.jump && onJump(p.jump, p.focus)}
+                    >
+                      <title>{p.pathLabelTitle ?? p.pathLabel}</title>
+                      <textPath
+                        href={`#wcs-wire-path-${p.id}`}
+                        startOffset="50%"
+                        textAnchor="middle"
+                      >
+                        {p.pathLabel}
+                      </textPath>
+                    </text>
                   )}
                 </g>
               ))}
@@ -272,6 +406,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               activeGroup={activeGroup}
               statuses={statuses}
               deviceEval={deviceEval}
+              draftEnabled={draftEnabled}
+              switchDisabled={switchDisabled}
+              onToggleEnabled={onToggleEnabled}
               setNodeRef={setNodeRef}
               onJump={onJump}
             />
@@ -280,6 +417,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               activeGroup={activeGroup}
               statuses={statuses}
               deviceEval={deviceEval}
+              draftEnabled={draftEnabled}
+              switchDisabled={switchDisabled}
+              onToggleEnabled={onToggleEnabled}
               setNodeRef={setNodeRef}
               onJump={onJump}
             />

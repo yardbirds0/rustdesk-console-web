@@ -7,6 +7,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
+import { Switch } from 'antd';
 import classNames from 'classnames';
 import React from 'react';
 import type { EvaluatedDeviceReadiness, NodeTone } from './helpers';
@@ -32,7 +33,8 @@ interface NodeCardProps {
   active: boolean;
   icon: React.ReactNode;
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  footer?: React.ReactNode;
   monoSub?: boolean;
   helpKey: string;
   onClick: () => void;
@@ -48,6 +50,7 @@ const TopologyNodeCard: React.FC<NodeCardProps> = ({
   icon,
   title,
   subtitle,
+  footer,
   monoSub = false,
   helpKey,
   onClick,
@@ -76,6 +79,11 @@ const TopologyNodeCard: React.FC<NodeCardProps> = ({
       )}
     >
       {icon}
+      {state === 'error' && (
+        <span className={topoStyles.nodeErrorBadge} aria-hidden="true">
+          !
+        </span>
+      )}
     </div>
     <div className={topoStyles.nodeBody}>
       <div className={topoStyles.nodeTitleRow}>
@@ -84,11 +92,23 @@ const TopologyNodeCard: React.FC<NodeCardProps> = ({
           <SectionHelpButton helpKey={helpKey} stopPropagation />
         </span>
       </div>
-      <div
-        className={classNames(topoStyles.nodeSub, monoSub && sharedStyles.mono)}
-      >
-        {subtitle}
-      </div>
+      {footer ? (
+        <div
+          className={topoStyles.nodeFooterWrap}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {footer}
+        </div>
+      ) : (
+        <div
+          className={classNames(
+            topoStyles.nodeSub,
+            monoSub && sharedStyles.mono,
+          )}
+        >
+          {subtitle}
+        </div>
+      )}
     </div>
   </div>
 );
@@ -97,6 +117,9 @@ export interface TopologyNodesProps {
   activeGroup: string;
   statuses: TopologyNodeStatuses;
   deviceEval: EvaluatedDeviceReadiness;
+  draftEnabled: boolean;
+  switchDisabled: boolean;
+  onToggleEnabled: (checked: boolean) => void;
   setNodeRef: (key: string) => (el: HTMLDivElement | null) => void;
   onJump: (groupId: string, focusId?: string) => void;
 }
@@ -104,6 +127,9 @@ export interface TopologyNodesProps {
 export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
   activeGroup,
   statuses,
+  draftEnabled,
+  switchDisabled,
+  onToggleEnabled,
   setNodeRef,
   onJump,
 }) => {
@@ -138,7 +164,34 @@ export const RelayTopologyNodes: React.FC<TopologyNodesProps> = ({
           id: 'pages.webClientSettings.topo.console',
           defaultMessage: 'Console Gateway',
         })}
-        subtitle={statuses.consoleSub}
+        footer={
+          <div className={topoStyles.nodeSwitchRow}>
+            <Switch
+              id="masterWebClientSwitch"
+              size="small"
+              checked={draftEnabled}
+              disabled={switchDisabled}
+              onChange={onToggleEnabled}
+            />
+            <label
+              htmlFor="masterWebClientSwitch"
+              className={classNames(
+                topoStyles.nodeSwitchText,
+                draftEnabled && topoStyles.nodeSwitchTextOn,
+              )}
+            >
+              {draftEnabled
+                ? intl.formatMessage({
+                    id: 'pages.webClientSettings.topo.switchOn',
+                    defaultMessage: 'Enabled',
+                  })
+                : intl.formatMessage({
+                    id: 'pages.webClientSettings.topo.switchOff',
+                    defaultMessage: 'Off',
+                  })}
+            </label>
+          </div>
+        }
         helpKey="console"
         onClick={() => onJump('grp-proxy')}
       />
@@ -198,6 +251,9 @@ export const WebRtcTopologyNodes: React.FC<TopologyNodesProps> = ({
   activeGroup,
   statuses,
   deviceEval,
+  draftEnabled,
+  switchDisabled,
+  onToggleEnabled,
   setNodeRef,
   onJump,
 }) => {
@@ -248,10 +304,34 @@ export const WebRtcTopologyNodes: React.FC<TopologyNodesProps> = ({
           id: 'pages.webClientSettings.topo.rtcConsole',
           defaultMessage: 'Console Auth',
         })}
-        subtitle={intl.formatMessage({
-          id: 'pages.webClientSettings.topo.rtcConsoleSub',
-          defaultMessage: 'Auth & signaling only',
-        })}
+        footer={
+          <div className={topoStyles.nodeSwitchRow}>
+            <Switch
+              id="masterWebClientSwitch"
+              size="small"
+              checked={draftEnabled}
+              disabled={switchDisabled}
+              onChange={onToggleEnabled}
+            />
+            <label
+              htmlFor="masterWebClientSwitch"
+              className={classNames(
+                topoStyles.nodeSwitchText,
+                draftEnabled && topoStyles.nodeSwitchTextOn,
+              )}
+            >
+              {draftEnabled
+                ? intl.formatMessage({
+                    id: 'pages.webClientSettings.topo.switchOn',
+                    defaultMessage: 'Enabled',
+                  })
+                : intl.formatMessage({
+                    id: 'pages.webClientSettings.topo.switchOff',
+                    defaultMessage: 'Off',
+                  })}
+            </label>
+          </div>
+        }
         helpKey="console"
         onClick={() => onJump('grp-rtc-policy')}
       />

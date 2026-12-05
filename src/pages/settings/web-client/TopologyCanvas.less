@@ -17,6 +17,28 @@
   }
 }
 
+@keyframes nodeErrorPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--wcs-error) 42%, transparent),
+      0 6px 18px -4px color-mix(in srgb, var(--wcs-error) 36%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--wcs-error) 22%, transparent),
+      0 10px 26px -2px color-mix(in srgb, var(--wcs-error) 52%, transparent);
+  }
+}
+
+@keyframes badgeBeacon {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+
 /* Topology Canvas */
 .topoCanvas {
   position: relative;
@@ -112,9 +134,9 @@
 .stageInner {
   position: relative;
   max-width: 1040px;
-  min-width: 904px;
+  min-width: 900px;
   margin: 0 auto;
-  padding: 8px 12px 14px;
+  padding: 20px 12px 26px;
 }
 
 .stageInnerWebrtc {
@@ -124,9 +146,11 @@
 .wireSvg {
   position: absolute;
   inset: 0;
+  z-index: 5;
   width: 100%;
   height: 100%;
   pointer-events: none;
+  overflow: visible;
 }
 
 .edgeOverlay {
@@ -139,6 +163,42 @@
 .edgeFlowing {
   stroke-dasharray: 8 6;
   animation: flowDash 0.9s linear infinite;
+}
+
+.edgeBrokenFlow {
+  stroke-dasharray: 7 5;
+  animation: flowDash 0.72s linear infinite;
+}
+
+.wireBreakBadge {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.wirePathText {
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--wcs-muted);
+  paint-order: stroke;
+  stroke: var(--wcs-content);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: auto;
+  cursor: pointer;
+  letter-spacing: -0.01em;
+
+  &:hover {
+    fill: var(--wcs-primary);
+  }
+}
+
+.wirePathTextOk {
+  fill: color-mix(in srgb, var(--wcs-success) 82%, var(--wcs-fg));
+}
+
+.wirePathTextError {
+  fill: var(--wcs-error);
+  font-weight: 600;
 }
 
 .edgeFlowingFast {
@@ -159,11 +219,14 @@
 .routeGrid {
   position: relative;
   z-index: 10;
+  pointer-events: none;
   display: grid;
-  grid-template-columns: 160px minmax(102px, 1.5fr) 180px minmax(68px, 1fr) 174px minmax(
-      38px,
-      0.7fr
-    ) 158px;
+  grid-template-columns:
+    144px minmax(102px, 1.25fr) 168px minmax(142px, 2.05fr) 156px minmax(
+      44px,
+      0.65fr
+    )
+    140px;
   gap: 0;
   align-items: center;
 }
@@ -192,6 +255,7 @@
 
 .routeNode {
   position: relative;
+  pointer-events: auto;
   overflow: hidden;
   border-radius: 12px;
   padding: 9px 10px;
@@ -278,15 +342,34 @@
 }
 
 .nodeStateError {
-  border-color: color-mix(in srgb, var(--wcs-error) 70%, var(--wcs-border));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--wcs-error) 7%, var(--wcs-card)) 0%,
-    var(--wcs-card) 100%
-  );
+  border-width: 2px;
+  border-color: var(--wcs-error);
+  background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--wcs-error) 6%, transparent) 0 6px,
+      transparent 6px 12px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--wcs-error) 12%, var(--wcs-card)) 0%,
+      color-mix(in srgb, var(--wcs-error) 4%, var(--wcs-card)) 100%
+    );
+  animation: nodeErrorPulse 1.8s ease-in-out infinite;
+
   &::before {
-    background: var(--wcs-error);
+    height: 3px;
+    background: linear-gradient(
+      90deg,
+      var(--wcs-error),
+      color-mix(in srgb, var(--wcs-error) 60%, var(--wcs-warning)),
+      var(--wcs-error)
+    );
     opacity: 1;
+  }
+
+  .nodeSub {
+    color: var(--wcs-error);
+    font-weight: 600;
   }
 }
 
@@ -314,6 +397,7 @@
 }
 
 .nodeIcon {
+  position: relative;
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -332,6 +416,26 @@
     color-mix(in srgb, var(--node-accent, var(--wcs-primary)) 22%, transparent);
 }
 
+.nodeErrorBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--wcs-error);
+  color: #ffffff;
+  border: 1.5px solid var(--wcs-card);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--wcs-error) 65%, transparent);
+  animation: badgeBeacon 1.5s ease-in-out infinite;
+}
+
 .nodeIconSmall {
   width: 26px;
   height: 26px;
@@ -339,9 +443,35 @@
 }
 
 .nodeStateError .nodeIcon {
-  color: var(--wcs-error);
-  background: color-mix(in srgb, var(--wcs-error) 13%, transparent);
-  border-color: color-mix(in srgb, var(--wcs-error) 28%, transparent);
+  color: #ffffff;
+  background: var(--wcs-error);
+  border-color: var(--wcs-error);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--wcs-error) 55%, transparent);
+}
+
+.nodeFooterWrap {
+  position: relative;
+  z-index: 2;
+  margin-top: 4px;
+}
+
+.nodeSwitchRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nodeSwitchText {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wcs-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.nodeSwitchTextOn {
+  color: var(--wcs-success);
 }
 
 .nodeStateWarn .nodeIcon {

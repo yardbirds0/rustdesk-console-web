@@ -6,7 +6,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { Alert, Button, Spin, Switch, theme } from 'antd';
+import { Alert, Button, Spin, theme } from 'antd';
 import classNames from 'classnames';
 import React, {
   useCallback,
@@ -233,24 +233,6 @@ const WebClientSettings: React.FC = () => {
           </div>
 
           <div className={styles.actionControls}>
-            <div className={styles.switchLabel}>
-              <label htmlFor="masterWebClientSwitch">
-                {intl.formatMessage({
-                  id: 'pages.webClientSettings.enableShort',
-                  defaultMessage: 'Enable',
-                })}
-              </label>
-              <Switch
-                id="masterWebClientSwitch"
-                size="small"
-                checked={state.draft.enabled}
-                disabled={state.loading || state.loadFailed}
-                onChange={(checked) =>
-                  state.setDraft((prev) => ({ ...prev, enabled: checked }))
-                }
-              />
-            </div>
-
             <Button
               size="small"
               icon={<ReloadOutlined spin={state.probing} />}
@@ -290,6 +272,11 @@ const WebClientSettings: React.FC = () => {
           activeTab={activeTab}
           activeGroup={activeGroup}
           statuses={topoStatuses}
+          draftEnabled={state.draft.enabled}
+          switchDisabled={state.loading || state.loadFailed}
+          onToggleEnabled={(checked) =>
+            state.setDraft((prev) => ({ ...prev, enabled: checked }))
+          }
           deviceOptions={deviceOptions}
           selectedDeviceUuid={state.selectedDeviceUuid}
           onSelectDevice={state.handleSelectDevice}

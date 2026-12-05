@@ -489,4 +489,59 @@ describe('WebClientSettings page', () => {
       );
     });
   });
+
+  test('renders master enable switch inside Console Gateway node and avoids hardcoded 21118/21119 labels', async () => {
+    mockGetSettings.mockResolvedValueOnce({
+      enabled: false,
+      allowedOrigin: 'https://console.example.com',
+      idServerUrl: 'wss://id.custom.example/ws/id',
+      relayServerUrl: 'wss://relay.custom.example/ws/relay',
+      serverPublicKey: VALID_KEY,
+      idUpstreamUrl: '',
+      relayUpstreamUrl: '',
+      siteFrontendOrigin: 'https://console.example.com',
+    });
+    mockProbeSettings.mockResolvedValue({
+      checkedAt: '2026-12-04T08:00:00.000Z',
+      origin: {
+        status: 'ok',
+        effectiveOrigins: ['https://console.example.com'],
+        inherited: false,
+        siteFrontendOrigin: 'https://console.example.com',
+      },
+      publicKey: { status: 'ok' },
+      idServer: {
+        status: 'error',
+        code: 'connection_refused',
+        url: 'wss://id.custom.example/ws/id',
+        latencyMs: null,
+      },
+      relayServer: {
+        status: 'unconfigured',
+        code: 'unconfigured',
+        url: '',
+        latencyMs: null,
+      },
+      gatewayProbe: null,
+    });
+
+    const view = render(React.createElement(WebClientSettingsPage));
+    await waitFor(() => {
+      const sw = view.container.querySelector('#masterWebClientSwitch');
+      expect(sw).toBeTruthy();
+      expect(sw?.getAttribute('aria-checked')).toBe('false');
+    });
+
+    // Hardcoded default port chips must never appear on custom URLs.
+    expect(view.queryByText('21118')).toBeNull();
+    expect(view.queryByText('21119')).toBeNull();
+
+    // Toggling inline switch inside Console Gateway node flips enabled state.
+    const sw = view.container.querySelector('#masterWebClientSwitch');
+    expect(sw).toBeTruthy();
+    if (sw) {
+      fireEvent.click(sw);
+      expect(sw.getAttribute('aria-checked')).toBe('true');
+    }
+  });
 });

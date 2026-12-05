@@ -16,11 +16,77 @@ export interface NodeBox {
 export interface WirePathDef {
   id: string;
   d: string;
+  firstHalfD?: string;
+  secondHalfD?: string;
+  midX?: number;
+  midY?: number;
+  broken?: boolean;
   color: string;
   styleKind: 'flowing' | 'flowingFast' | 'probing' | 'dashed';
   marker: string;
   packet: boolean;
   dur: string;
+  pathLabel?: string;
+  pathLabelTitle?: string;
+  pathLabelDy?: number;
+  jump?: string;
+  focus?: string;
+}
+
+interface SplitCurve {
+  d: string;
+  firstHalfD: string;
+  secondHalfD: string;
+  midX: number;
+  midY: number;
+}
+
+function splitLine(x0: number, y0: number, x1: number, y1: number): SplitCurve {
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  return {
+    d: `M ${x0} ${y0} L ${x1} ${y1}`,
+    firstHalfD: `M ${x0} ${y0} L ${mx} ${my}`,
+    secondHalfD: `M ${mx} ${my} L ${x1} ${y1}`,
+    midX: mx,
+    midY: my,
+  };
+}
+
+/**
+ * Exact de Casteljau split of a cubic Bezier curve at t = 0.5 so failed-wire
+ * pulse animations travel smoothly along the exact curve and terminate at the
+ * midpoint cross badge.
+ */
+function splitCubic(
+  x0: number,
+  y0: number,
+  cx1: number,
+  cy1: number,
+  cx2: number,
+  cy2: number,
+  x1: number,
+  y1: number,
+): SplitCurve {
+  const m01x = (x0 + cx1) / 2;
+  const m01y = (y0 + cy1) / 2;
+  const m12x = (cx1 + cx2) / 2;
+  const m12y = (cy1 + cy2) / 2;
+  const m23x = (cx2 + x1) / 2;
+  const m23y = (cy2 + y1) / 2;
+  const m012x = (m01x + m12x) / 2;
+  const m012y = (m01y + m12y) / 2;
+  const m123x = (m12x + m23x) / 2;
+  const m123y = (m12y + m23y) / 2;
+  const mx = (m012x + m123x) / 2;
+  const my = (m012y + m123y) / 2;
+  return {
+    d: `M ${x0} ${y0} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x1} ${y1}`,
+    firstHalfD: `M ${x0} ${y0} C ${m01x} ${m01y}, ${m012x} ${m012y}, ${mx} ${my}`,
+    secondHalfD: `M ${mx} ${my} C ${m123x} ${m123y}, ${m23x} ${m23y}, ${x1} ${y1}`,
+    midX: mx,
+    midY: my,
+  };
 }
 
 export interface WireChipDef {
@@ -94,51 +160,114 @@ export function computeRelayTopologyGeom(
         ? 'ok'
         : 'idle';
 
+  const bcGeo = splitLine(nB.r + 3, nB.cy, nC.l - 5, nC.cy);
+  const csGeo = splitCubic(
+    nC.r + 3,
+    nC.cy - 8,
+    cMidX,
+    nC.cy - 8,
+    cMidX,
+    nS.cy,
+    nS.l - 5,
+    nS.cy,
+  );
+  const crGeo = splitCubic(
+    nC.r + 3,
+    nC.cy + 8,
+    cMidX,
+    nC.cy + 8,
+    cMidX,
+    nR.cy,
+    nR.l - 5,
+    nR.cy,
+  );
+  const spGeo = splitCubic(
+    nS.r + 3,
+    nS.cy,
+    pMidX,
+    nS.cy,
+    pMidX,
+    nP.cy - 8,
+    nP.l - 5,
+    nP.cy - 8,
+  );
+  const rpGeo = splitCubic(
+    nR.r + 3,
+    nR.cy,
+    pMidX,
+    nR.cy,
+    pMidX,
+    nP.cy + 8,
+    nP.l - 5,
+    nP.cy + 8,
+  );
+
   const paths: WirePathDef[] = [
     {
       id: 'bc',
-      d: `M ${nB.r + 3} ${nB.cy} L ${nC.l - 5} ${nC.cy}`,
+      ...bcGeo,
+      broken: statuses.gateway === 'error',
       color: strokeForTone(statuses.gateway),
       styleKind: styleKindForTone(statuses.gateway),
       marker: markerForTone('r', statuses.gateway),
       packet: statuses.gateway === 'ok',
       dur: '1.4s',
+      pathLabel: '/api/web-client/socket',
+      pathLabelTitle: '/api/web-client/socket',
+      pathLabelDy: statuses.gateway === 'error' ? 21 : 15,
+      jump: 'grp-proxy',
     },
     {
       id: 'cs',
-      d: `M ${nC.r + 3} ${nC.cy - 8} C ${cMidX} ${nC.cy - 8}, ${cMidX} ${nS.cy}, ${nS.l - 5} ${nS.cy}`,
+      ...csGeo,
+      broken: statuses.hbbsEdge === 'error',
       color: strokeForTone(statuses.hbbsEdge),
       styleKind: styleKindForTone(statuses.hbbsEdge),
       marker: markerForTone('r', statuses.hbbsEdge),
       packet: statuses.hbbsEdge === 'ok',
       dur: '1.6s',
+      pathLabel: statuses.hbbsUrlLabel,
+      pathLabelTitle: statuses.hbbsUrlFull || statuses.hbbsUrlLabel,
+      pathLabelDy: statuses.hbbsEdge === 'error' ? -13 : -8,
+      jump: 'grp-servers',
+      focus: 'fIdServerUrl',
     },
     {
       id: 'cr',
-      d: `M ${nC.r + 3} ${nC.cy + 8} C ${cMidX} ${nC.cy + 8}, ${cMidX} ${nR.cy}, ${nR.l - 5} ${nR.cy}`,
+      ...crGeo,
+      broken: statuses.hbbr === 'error',
       color: strokeForTone(statuses.hbbr),
       styleKind: styleKindForTone(statuses.hbbr),
       marker: markerForTone('r', statuses.hbbr),
       packet: statuses.hbbr === 'ok',
       dur: '1.6s',
+      pathLabel: statuses.hbbrUrlLabel,
+      pathLabelTitle: statuses.hbbrUrlFull || statuses.hbbrUrlLabel,
+      pathLabelDy: statuses.hbbr === 'error' ? 21 : 15,
+      jump: 'grp-servers',
+      focus: 'fRelayServerUrl',
     },
     {
       id: 'sp',
-      d: `M ${nS.r + 3} ${nS.cy} C ${pMidX} ${nS.cy}, ${pMidX} ${nP.cy - 8}, ${nP.l - 5} ${nP.cy - 8}`,
+      ...spGeo,
+      broken: peerLink === 'error',
       color: strokeForTone(peerLink),
       styleKind: styleKindForTone(peerLink),
       marker: markerForTone('r', peerLink),
       packet: peerLink === 'ok',
       dur: '1.7s',
+      jump: 'grp-access',
     },
     {
       id: 'rp',
-      d: `M ${nR.r + 3} ${nR.cy} C ${pMidX} ${nR.cy}, ${pMidX} ${nP.cy + 8}, ${nP.l - 5} ${nP.cy + 8}`,
+      ...rpGeo,
+      broken: peerLink === 'error',
       color: strokeForTone(peerLink),
       styleKind: styleKindForTone(peerLink),
       marker: markerForTone('r', peerLink),
       packet: peerLink === 'ok',
       dur: '1.7s',
+      jump: 'grp-access',
     },
   ];
 
@@ -146,28 +275,10 @@ export function computeRelayTopologyGeom(
     {
       id: 'chip-bc',
       x: (nB.r + nC.l) / 2,
-      y: nB.cy - 18,
+      y: nB.cy - 20,
       label: statuses.gatewayChip,
       tone: statuses.gateway === 'probing' ? 'warn' : statuses.gateway,
       jump: 'grp-proxy',
-    },
-    {
-      id: 'chip-cs',
-      x: cMidX,
-      y: (nC.cy - 8 + nS.cy) / 2 - 14,
-      label: statuses.hbbsChip,
-      tone: statuses.hbbsEdge === 'probing' ? 'warn' : statuses.hbbsEdge,
-      jump: 'grp-servers',
-      focus: 'fIdServerUrl',
-    },
-    {
-      id: 'chip-cr',
-      x: cMidX,
-      y: (nC.cy + 8 + nR.cy) / 2 + 15,
-      label: statuses.hbbrChip,
-      tone: statuses.hbbr === 'probing' ? 'warn' : statuses.hbbr,
-      jump: 'grp-servers',
-      focus: 'fRelayServerUrl',
     },
   ];
 

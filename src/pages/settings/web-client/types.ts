@@ -39,10 +39,12 @@ export interface TopologyNodeStatuses {
   hbbsEdge: NodeTone;
   hbbsNode: NodeTone;
   hbbsSub: string;
-  hbbsChip: string;
+  hbbsUrlLabel: string;
+  hbbsUrlFull: string;
   hbbr: NodeTone;
   hbbrSub: string;
-  hbbrChip: string;
+  hbbrUrlLabel: string;
+  hbbrUrlFull: string;
   peer: NodeTone;
   peerTitle: string;
   peerSub: string;
